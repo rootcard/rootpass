@@ -150,11 +150,13 @@ class EndToEndTest {
         rule.onAllNodes(hasText("Save") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).onFirst().performClick()
         waitFor("Example")
         // A reused password puts the filter button (folders, password health) in the search field ([FLD-9]).
+        waitFor("New") // back in the list after the save
         button("New").performClick()
         rule.onAllNodesWithText("Login").onLast().performClick()
         field("Title").performTextReplacement("Reused")
         field("Password").performTextReplacement("correct horse battery staple")
         rule.onAllNodes(hasText("Save") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).onFirst().performClick()
+        waitFor("Search")
         waitFor("Reused")
         rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Filter"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Filter"), useUnmergedTree = true).performClick()
