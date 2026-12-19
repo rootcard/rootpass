@@ -156,8 +156,8 @@ class EndToEndTest {
         field("Password").performTextReplacement("correct horse battery staple")
         rule.onAllNodes(hasText("Save") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).onFirst().performClick()
         waitFor("Reused")
-        rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Filter")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Filter")).performClick()
+        rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Filter"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Filter"), useUnmergedTree = true).performClick()
         rule.onAllNodesWithText("Password health", substring = true).onLast().performClick()
         waitFor("Search in Password health")
 
