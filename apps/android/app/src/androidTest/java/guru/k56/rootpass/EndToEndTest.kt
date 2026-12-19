@@ -149,13 +149,14 @@ class EndToEndTest {
         field("Password").performTextReplacement("correct horse battery staple")
         rule.onAllNodes(hasText("Save") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).onFirst().performClick()
         waitFor("Example")
-        // A weak password puts the filter button (folders, password health) in the search field ([FLD-9]).
+        // A reused password puts the filter button (folders, password health) in the search field ([FLD-9]).
         button("New").performClick()
         rule.onAllNodesWithText("Login").onLast().performClick()
-        field("Title").performTextReplacement("Weak")
-        field("Password").performTextReplacement("password1")
+        field("Title").performTextReplacement("Reused")
+        field("Password").performTextReplacement("correct horse battery staple")
         rule.onAllNodes(hasText("Save") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).onFirst().performClick()
-        waitFor("Weak")
+        waitFor("Reused")
+        rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Filter")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Filter")).performClick()
         rule.onAllNodesWithText("Password health", substring = true).onLast().performClick()
         waitFor("Search in Password health")
