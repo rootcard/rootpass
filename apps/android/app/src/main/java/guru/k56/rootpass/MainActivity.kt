@@ -162,13 +162,14 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
             }
             code != null -> {
                 SectionCard("Approve on your other device") {
-                    Text("On a device that already has Rootpass, open Settings → Add a device and type this code:")
+                    Text("On a device that already has Rootpass, open Settings → Add a device, then scan this QR code or type the code under it:")
+                    QrCode(code!!, Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally))
                     Text(
                         code!!,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     )
                     StatusText(status)
                 }
@@ -468,15 +469,36 @@ private fun ItemList(onOpen: (String) -> Unit, onNew: (String) -> Unit, onSettin
                 TextButton(onClick = onSettings) { Text("Settings") }
                 TextButton(onClick = { autoUnlock = false; Vault.lock() }) { Text("Lock") }
             }
-            Field("Search", q, { q = it }, last = true)
-            if (Vault.folders.isNotEmpty() || health.isNotEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (health.isNotEmpty()) {
-                        FilterChip(active == "health", { place = if (active == "health") null else "health" }, label = { Text("Password health (${health.size})") })
-                    }
-                    for ((fid, name) in Vault.folders) FilterChip(active == fid, { place = if (active == fid) null else fid }, label = { Text(name) })
-                }
+            // [FLD-8], [FLD-9]: folders and password health sit behind a filter button in the search field.
+            val activeName = when (active) {
+                null -> null
+                "health" -> "Password health"
+                else -> Vault.folders.firstOrNull { it.first == active }?.second
             }
+            var filterMenu by remember { mutableStateOf(false) }
+            val filter: (@Composable () -> Unit)? = if (Vault.folders.isEmpty() && health.isEmpty() && active == null) null else ({
+                Box {
+                    androidx.compose.material3.IconButton(onClick = { filterMenu = true }) {
+                        androidx.compose.material3.Icon(
+                            FilterIcon,
+                            contentDescription = "Filter",
+                            tint = if (active != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenu(filterMenu, { filterMenu = false }) {
+                        fun pick(p: String?) { place = p; filterMenu = false }
+                        androidx.compose.material3.DropdownMenuItem({ Text(if (active == null) "✓ All" else "All") }, { pick(null) })
+                        for ((fid, name) in Vault.folders) {
+                            androidx.compose.material3.DropdownMenuItem({ Text(if (active == fid) "✓ $name" else name) }, { pick(fid) })
+                        }
+                        if (health.isNotEmpty()) {
+                            val label = "Password health (${health.size})"
+                            androidx.compose.material3.DropdownMenuItem({ Text(if (active == "health") "✓ $label" else label) }, { pick("health") })
+                        }
+                    }
+                }
+            })
+            Field(if (activeName != null) "Search in $activeName" else "Search", q, { q = it }, last = true, trailing = filter)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(type == null, { type = null }, label = { Text("All") })
                 for ((t, def) in Items.TYPES) FilterChip(type == t, { type = if (type == t) null else t }, label = { Text(def.label) })
@@ -852,6 +874,7 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Vault.Pending?>(null) }
+    var scanning by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     var backup by remember { mutableStateOf(Vault.backupState()) }
     var kitPassword by remember { mutableStateOf("") }
@@ -1032,17 +1055,24 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
         if (registered) {
             SectionCard("Add a device") {
                 val p = pending
-                if (p == null) {
-                    Field("Code shown on the new device", code, { code = it })
-                    OutlinedButton(enabled = code.isNotBlank(), onClick = {
-                        scope.launch {
-                            try {
-                                pending = Vault.readEnrollment(code)
-                            } catch (e: Exception) {
-                                error = "Could not read the request: ${friendly(e)}"
-                            }
+                fun lookUp() {
+                    scope.launch {
+                        try {
+                            pending = Vault.readEnrollment(code)
+                        } catch (e: Exception) {
+                            error = "Could not read the request: ${friendly(e)}"
                         }
-                    }) { Text("Look up") }
+                    }
+                }
+                if (p == null && scanning) {
+                    // [ENR-2]: a scanned code is the typed code; the request is still shown for approval.
+                    QrScanner(onCode = { scanning = false; code = it; lookUp() }, onCancel = { scanning = false })
+                } else if (p == null) {
+                    Field("Code shown on the new device", code, { code = it })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = code.isNotBlank(), onClick = { lookUp() }) { Text("Look up") }
+                        OutlinedButton(onClick = { error = ""; scanning = true }) { Text("Scan QR code") }
+                    }
                 } else {
                     Text("Add the device “${p.label}”? Approve only if this is the device you are setting up.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
