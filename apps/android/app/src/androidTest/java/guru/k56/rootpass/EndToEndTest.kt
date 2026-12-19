@@ -86,9 +86,12 @@ class EndToEndTest {
             if (keyguard.isKeyguardLocked) UnlockedScreen.unlock()
             val f = device.wait(Until.findObject(prompt), 10_000)
             if (f != null) {
-                f.text = DeviceHalfTest.PIN
-                device.pressEnter()
-                return
+                // Type as key input into the focused field (as a person would), then wait for the prompt to close.
+                f.click()
+                device.executeShellCommand("input text ${DeviceHalfTest.PIN}")
+                device.executeShellCommand("input keyevent 66")
+                if (device.wait(Until.gone(prompt), 10_000)) return
+                continue
             }
             if (!retried && device.currentPackageName == InstrumentationRegistry.getInstrumentation().targetContext.packageName &&
                 rule.onAllNodes(hasText("Unlock") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).fetchSemanticsNodes().isNotEmpty()
@@ -97,7 +100,11 @@ class EndToEndTest {
                 button("Unlock").performClick()
             }
         }
-        error("no screen-lock prompt; keyguard locked: ${keyguard.isKeyguardLocked}; the screen shows: ${shown()}")
+        val tree = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+            .lines().filter { "com.android.systemui" in it }.joinToString("\n") { l ->
+                Regex("""(text|resource-id|class)="([^"]*)"""").findAll(l).joinToString(" ") { m -> "${m.groupValues[1]}=${m.groupValues[2]}" }
+            }
+        error("the screen-lock prompt did not take the PIN; keyguard locked: ${keyguard.isKeyguardLocked}; the screen shows: ${shown()}; systemui: $tree")
     }
 
     private fun texts(n: SemanticsNodeInteraction): List<String> =
