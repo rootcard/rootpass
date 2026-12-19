@@ -72,12 +72,32 @@ class EndToEndTest {
         }
     }
 
-    /** The system prompt for the Keystore key, answered with the screen-lock PIN. */
+    /**
+     * The system prompt for the Keystore key, answered with the screen-lock PIN. If the emulator's keyguard came up
+     * meanwhile (a long setup), it is opened first; a prompt that the keyguard cancelled is asked for again with the
+     * unlock screen's own Unlock button, as a user would.
+     */
     private fun pin() {
-        val f = device.wait(Until.findObject(By.clazz("android.widget.EditText").pkg("com.android.systemui")), 30_000)
-            ?: error("no screen-lock prompt; the screen shows: ${shown()}")
-        f.text = DeviceHalfTest.PIN
-        device.pressEnter()
+        val keyguard = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.app.KeyguardManager::class.java)
+        val prompt = By.clazz("android.widget.EditText").pkg("com.android.systemui")
+        val end = System.currentTimeMillis() + 45_000
+        var retried = false
+        while (System.currentTimeMillis() < end) {
+            if (keyguard.isKeyguardLocked) UnlockedScreen.unlock()
+            val f = device.wait(Until.findObject(prompt), 10_000)
+            if (f != null) {
+                f.text = DeviceHalfTest.PIN
+                device.pressEnter()
+                return
+            }
+            if (!retried && device.currentPackageName == InstrumentationRegistry.getInstrumentation().targetContext.packageName &&
+                rule.onAllNodes(hasText("Unlock") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)).fetchSemanticsNodes().isNotEmpty()
+            ) {
+                retried = true
+                button("Unlock").performClick()
+            }
+        }
+        error("no screen-lock prompt; keyguard locked: ${keyguard.isKeyguardLocked}; the screen shows: ${shown()}")
     }
 
     private fun texts(n: SemanticsNodeInteraction): List<String> =

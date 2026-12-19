@@ -285,6 +285,7 @@ jobs:
           working-directory: apps/android
           script: |
             adb shell svc power stayon true
+            adb shell settings put system screen_off_timeout 1800000
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb shell locksettings set-pin 1234
