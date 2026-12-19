@@ -32,7 +32,8 @@ rootpassd forwarded with `adb reverse` (instrumentation arguments `rootcardHost`
 `scripts/e2e-fresh.py` on the host, it ends by making a `fresh` rootcard instance and checks that the phone writes `R`
 back after the user confirms ([RC-5]). They check the core through JNA on the device, direct sync's WebRTC between two WebViews, the Keystore key behind `D`
 ([DEV-4]: no export, user verification for every use, the system prompt answered with the PIN) and the setup screen.
-CI's job `android-device` runs them on an API 36 x86_64 emulator. With another PIN only the prompt test fails.
+CI's job `android-device` runs them on an API 36 x86_64 emulator, cold-booted each time. It is skipped only when a
+change touches nothing but `apps/extension/`, `docs/`, `packages/`, `fuzz/` or top-level Markdown. With another PIN only the prompt test fails.
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. CI builds the same and uploads it as the artifact
 `rootpass-android-debug` on every push to main.
