@@ -356,6 +356,9 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
                 // A cancelled system prompt is not an error worth a red box; its own words say why it closed.
                 Vault.lock()
                 info = e.code()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // The unlock screen left the composition (most often because the unlock succeeded): not a failure.
+                throw e
             } catch (e: Exception) {
                 Vault.lock("Unlock stopped: ${e.javaClass.simpleName}: ${e.code()}")
                 error = friendly(e)

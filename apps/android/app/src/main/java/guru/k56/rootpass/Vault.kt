@@ -226,7 +226,9 @@ object Vault {
             }
         }
         publish()
-        runSync()
+        // The sync runs on its own: publishing switches the screen away from the unlock screen, whose coroutine (this
+        // one) then ends, and a sync awaited here was cancelled with it, which locked the app again.
+        scope.launch { runSync() }
     }
 
     /**
