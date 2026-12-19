@@ -53,23 +53,29 @@ class EndToEndTest {
 
     private fun button(text: String) = rule.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
 
+    /** The app's texts on screen, and the foreground package, for a failure message. */
+    private fun shown(): String {
+        val texts = runCatching {
+            rule.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes()
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text)?.map { t -> t.text } ?: emptyList() }
+                .filter { it.isNotBlank() }.distinct().joinToString(" | ")
+        }.getOrDefault("?")
+        return "$texts (foreground: ${device.currentPackageName})"
+    }
+
     private fun waitFor(text: String, ms: Long = 30_000, substring: Boolean = false) {
         try {
             rule.waitUntil(ms) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
             // Say what the screen showed instead (an error banner, most often).
-            val shown = runCatching {
-                rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()
-                    .flatMap { it.config.getOrNull(SemanticsProperties.Text)?.map { t -> t.text } ?: emptyList() }
-                    .filter { it.isNotBlank() }.distinct().joinToString(" | ")
-            }.getOrDefault("?")
-            throw AssertionError("\"$text\" did not appear; the screen shows: $shown", e)
+            throw AssertionError("\"$text\" did not appear; the screen shows: ${shown()}", e)
         }
     }
 
     /** The system prompt for the Keystore key, answered with the screen-lock PIN. */
     private fun pin() {
-        val f = device.wait(Until.findObject(By.clazz("android.widget.EditText").pkg("com.android.systemui")), 30_000) ?: error("no screen-lock prompt")
+        val f = device.wait(Until.findObject(By.clazz("android.widget.EditText").pkg("com.android.systemui")), 30_000)
+            ?: error("no screen-lock prompt; the screen shows: ${shown()}")
         f.text = DeviceHalfTest.PIN
         device.pressEnter()
     }
