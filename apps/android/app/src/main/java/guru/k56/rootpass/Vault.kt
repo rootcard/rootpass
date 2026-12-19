@@ -129,6 +129,8 @@ object Vault {
         api = null
         if (a != null) Thread { a.logout() }.start()
         val wasUnlocked = unlocked
+        // Kept for the unlock screen, which says why the app locked (no secrets: only this message).
+        if (wasUnlocked) runCatching { db.put("meta", "lastLock", "${timeNow()}: $message") }
         main.post {
             items = emptyMap()
             devices = emptyList()

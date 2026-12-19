@@ -357,7 +357,7 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
                 Vault.lock()
                 info = e.code()
             } catch (e: Exception) {
-                Vault.lock()
+                Vault.lock("Unlock stopped: ${e.javaClass.simpleName}: ${e.code()}")
                 error = friendly(e)
             } finally {
                 password = ""
@@ -390,6 +390,12 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
         }
         Banner(error, Tone.ERROR)
         StatusText(info)
+        // Why it last locked by itself (a lock message or a crash), so a lock that comes back can be explained.
+        val lastLock = remember(Vault.unlocked) { Vault.db.get("meta", "lastLock") }
+        if (lastLock != null && error.isEmpty()) {
+            Text("Last locked $lastLock", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp))
+        }
         restoreAsk?.let { ask ->
             SectionCard("Write the Rootpass key back?") {
                 Text("Your rootcard identity has a new instance that no longer holds the Rootpass key. This phone has it " +
