@@ -173,7 +173,8 @@ class EndToEndTest {
         rule.onNodeWithText("Sent your changes", substring = true).assertExistsOr("Uploaded this phone's copy")
 
         // Lock, and unlock with sync on: the app stays unlocked (it used to lock again right after the unlock).
-        button("Done").performClick()
+        button("Done").performScrollTo().performClick() // the header scrolls with the settings
+        waitFor("Lock")
         button("Lock").performClick()
         waitFor("Rootpass is locked")
         button("Unlock").performClick()
