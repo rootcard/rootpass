@@ -4,8 +4,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -107,6 +109,26 @@ class EndToEndTest {
         error("the screen-lock prompt did not take the PIN; keyguard locked: ${keyguard.isKeyguardLocked}; the screen shows: ${shown()}; systemui: $tree")
     }
 
+    /**
+     * Type the rootcard password on the unlock screen and press Unlock, then answer the screen-lock prompt. Once (CI,
+     * after a fresh instance) the press did not start the prompt and the field was empty again: the typing lost a race
+     * with the screen. So the press waits until Unlock is enabled (it is only with a password), and a press that brings
+     * no prompt is tried again with the password typed anew.
+     */
+    private fun unlockWithPassword(password: String) {
+        val prompt = By.clazz("android.widget.EditText").pkg("com.android.systemui")
+        val seen = mutableListOf<String>()
+        repeat(3) {
+            rule.waitForIdle()
+            field("rootcard password").performTextReplacement(password)
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText("Unlock") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            button("Unlock").performClick()
+            if (device.wait(Until.hasObject(prompt), 15_000)) return pin()
+            seen += shown()
+        }
+        error("Unlock with the rootcard password brought no screen-lock prompt; the screen showed: ${seen.joinToString(" // ")}")
+    }
+
     private fun texts(n: SemanticsNodeInteraction): List<String> =
         n.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()
 
@@ -199,9 +221,7 @@ class EndToEndTest {
         waitFor("Rootpass is locked")
         button("Unlock").performClick()
         waitFor("has a new instance", substring = true) // [RC-6]: the password first
-        field("rootcard password").performTextReplacement(password)
-        button("Unlock").performClick()
-        pin()
+        unlockWithPassword(password)
         waitFor("Write the Rootpass key back?", 60_000)
         check(rule.onAllNodesWithText("Example").fetchSemanticsNodes().isEmpty()) { "the vault opened before the seed was written back" }
         button("Write it back").performScrollTo().performClick()
@@ -216,9 +236,7 @@ class EndToEndTest {
         Vault.db.put("meta", "rootcard", confirmed.put("at", confirmed.getLong("at") - 31 * 86400L).toString())
         button("Unlock").performClick()
         waitFor("asked every", substring = true)
-        field("rootcard password").performTextReplacement(password)
-        button("Unlock").performClick()
-        pin()
+        unlockWithPassword(password)
         waitFor("Example", 60_000)
         check(rule.onAllNodesWithText("Write the Rootpass key back?").fetchSemanticsNodes().isEmpty()) { "asked to write the seed back again" }
     }
