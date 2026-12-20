@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -110,10 +111,11 @@ class EndToEndTest {
     }
 
     /**
-     * Type the rootcard password on the unlock screen and press Unlock, then answer the screen-lock prompt. Once (CI,
-     * after a fresh instance) the press did not start the prompt and the field was empty again: the typing lost a race
-     * with the screen. So the press waits until Unlock is enabled (it is only with a password), and a press that brings
-     * no prompt is tried again with the password typed anew.
+     * Type the rootcard password on the unlock screen and press Unlock, then answer the screen-lock prompt. On CI the
+     * press brought no prompt and no error, three times in a row: the soft keyboard that the typing opened covered the
+     * button, so the injected touch went to the keyboard. So the field's Done closes the keyboard, the button is
+     * scrolled into view and enabled (it is only with a password) before the press, and a press that brings no prompt
+     * is tried again.
      */
     private fun unlockWithPassword(password: String) {
         val prompt = By.clazz("android.widget.EditText").pkg("com.android.systemui")
@@ -121,8 +123,9 @@ class EndToEndTest {
         repeat(3) {
             rule.waitForIdle()
             field("rootcard password").performTextReplacement(password)
+            field("rootcard password").performImeAction() // Done: closes the keyboard
             rule.waitUntil(10_000) { rule.onAllNodes(hasText("Unlock") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-            button("Unlock").performClick()
+            button("Unlock").performScrollTo().performClick()
             if (device.wait(Until.hasObject(prompt), 15_000)) return pin()
             seen += shown()
         }
