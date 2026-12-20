@@ -1742,7 +1742,13 @@ $('sync-off').addEventListener('submit', async (ev) => {
         await s.forgetPassword(account, device);
       } else {
         const identity = await db.get('meta', 'identity');
-        rc = await signIn({ base: identity.home, handle: identity.handle, password: f.password.value });
+        try {
+          rc = await signIn({ base: identity.home, handle: identity.handle, password: f.password.value });
+        } catch (e) {
+          // A wrong password fails to open the rootcard vault, or the home refuses the sign-in it signed.
+          if (['unlock_failed', 'wrong_account_key', 'bad_signature'].includes(e.code ?? e.message)) throw new Error('wrong rootcard password');
+          throw e;
+        }
         await s.forget(rc);
       }
       const ka = await db.get('meta', 'kitauth');
@@ -1761,7 +1767,7 @@ $('sync-off').addEventListener('submit', async (ev) => {
       : 'Sync is off in this browser. Nothing changed on the server.');
   } catch (e) {
     const code = e.code ?? e.message;
-    status(`Could not turn sync off: ${['unlock_failed', 'wrong_account_key'].includes(code) ? 'wrong rootcard password' : code}`);
+    status(`Could not turn sync off: ${code}`);
   } finally {
     f.password.value = '';
     await rc?.close().catch(() => {});
