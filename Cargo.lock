@@ -715,6 +715,7 @@ name = "rootpass"
 version = "0.2.5"
 dependencies = [
  "rootcard",
+ "unicode-normalization",
  "zeroize",
 ]
 
