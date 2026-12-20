@@ -193,7 +193,7 @@ The rules [RC-1]–[RC-7] apply to rootcard identities.
 ### 3.1 The master password
 
 A password identity needs no rootcard identity and no home. Its first half is derived from a password that only the
-user knows; the second half `D` (§4) and everything from §4 on are unchanged. THREAT_MODEL.md T-P26 and AR-P26 weigh it
+user knows; the second half `D` (§4) and everything from §4 on are unchanged. THREAT_MODEL.md T-P26 and AR-P27 weigh it
 against a rootcard identity.
 
 - **[PW-1]** **Account id.** The first device draws 16 bytes `s` from a secure random generator; the account id is `U`
@@ -224,7 +224,7 @@ against a rootcard identity.
   ([HED-6]), the enrollment request carries the applicant's `pin(R)` ([ENR-3]), and an approver adds the device only if
   the two are equal → `seed_changed`.
 - **[PW-6]** **No reset and, in this version, no change.** Nobody can reset a master password. A forgotten one is
-  final once no device caches `R` (THREAT_MODEL.md AR-P26); a device in everyday mode keeps opening its stores, so the
+  final once no device caches `R` (THREAT_MODEL.md AR-P27); a device in everyday mode keeps opening its stores, so the
   client asks for the password at the re-entry interval ([UNL-3]) to keep it in the user's memory. Changing the master
   password changes `R`, hence every device entry and the kit, and is not defined in this version; until it is, the way
   to another password is a new identity ([S1-1]).
