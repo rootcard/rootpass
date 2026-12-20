@@ -123,6 +123,10 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
     var handle by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    // [S1-1]: where the first half comes from; chosen when a Rootpass is made and fixed after that.
+    var master by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf("") }
     var label by remember { mutableStateOf(android.os.Build.MODEL ?: "Phone") }
     var mode by remember { mutableStateOf(SetupMode.NEW) }
     var strict by remember { mutableStateOf(false) }
@@ -199,12 +203,52 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
                         }
                     }
                 }
-                SectionCard("Sign in with rootcard") {
-                    Field("Handle", handle, { handle = it; error = "" }, placeholder = "Name#ABCD")
-                    Field("rootcard password", password, { password = it; error = "" }, secret = true, reveal = showPassword,
-                        onReveal = { showPassword = !showPassword }, last = true)
-                    Field("rootcard host", base, { base = it; error = "" }, keyboard = KeyboardType.Uri, placeholder = DEFAULT_HOST,
-                        hint = "Where your rootcard account lives")
+                SectionCard(if (mode == SetupMode.NEW) "What opens it, together with this phone?" else "What opens that Rootpass?") {
+                    for ((m, title, sub) in listOf(
+                        Triple(false, "rootcard", "Your rootcard identity holds the first half of the key."),
+                        Triple(true, "Master password", "A password only you know. No rootcard account is needed."),
+                    )) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(master == m) { master = m; password = ""; error = "" }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(master == m, { master = m; password = ""; error = "" })
+                            Column {
+                                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (mode == SetupMode.NEW) {
+                        Text("This cannot be changed later for this Rootpass.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (master) {
+                    SectionCard("Master password") {
+                        if (mode != SetupMode.NEW) {
+                            Field("Account id", accountId, { accountId = it; error = "" }, placeholder = "U…",
+                                hint = "On your emergency kit, and under Settings on a device that has Rootpass")
+                        }
+                        Field("Master password", password, { password = it; error = "" }, secret = true, reveal = showPassword,
+                            onReveal = { showPassword = !showPassword }, last = mode != SetupMode.NEW,
+                            hint = if (mode == SetupMode.NEW) "At least 12 characters" else "")
+                        if (mode == SetupMode.NEW) {
+                            // [PW-3]: typed twice before anything is created.
+                            Field("Master password again", confirm, { confirm = it; error = "" }, secret = true, reveal = showPassword,
+                                onReveal = { showPassword = !showPassword }, last = true)
+                            Banner("Nobody can reset a master password. If you forget it, your items are lost, also with the emergency kit.", Tone.WARNING)
+                        }
+                    }
+                } else {
+                    SectionCard("Sign in with rootcard") {
+                        Field("Handle", handle, { handle = it; error = "" }, placeholder = "Name#ABCD")
+                        Field("rootcard password", password, { password = it; error = "" }, secret = true, reveal = showPassword,
+                            onReveal = { showPassword = !showPassword }, last = true)
+                        Field("rootcard host", base, { base = it; error = "" }, keyboard = KeyboardType.Uri, placeholder = DEFAULT_HOST,
+                            hint = "Where your rootcard account lives")
+                    }
                 }
                 if (mode == SetupMode.RECOVER) {
                     SectionCard("Emergency kit") {
@@ -222,7 +266,7 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Strict mode")
-                                Text("Ask for the rootcard password at every unlock", style = MaterialTheme.typography.bodySmall,
+                                Text("Ask for the ${S1.secretName(master)} at every unlock", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(strict, { strict = it })
@@ -238,12 +282,14 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
                         SetupMode.RECOVER -> "Recover"
                     },
                     busy = busy,
-                    enabled = base.isNotBlank() && handle.isNotBlank() && password.isNotEmpty() && label.isNotBlank() &&
+                    enabled = password.isNotEmpty() && label.isNotBlank() &&
+                        (if (master) (mode == SetupMode.NEW && confirm.isNotEmpty()) || (mode != SetupMode.NEW && accountId.isNotBlank())
+                        else base.isNotBlank() && handle.isNotBlank()) &&
                         (mode != SetupMode.RECOVER || kit.isNotBlank()) && (mode != SetupMode.JOIN || server.isNotBlank()),
                     onClick = {
                         busy = true
                         error = ""
-                        val form = SetupForm(hostUrl(base), handle, password, label, mode, strict, hostUrl(server), kit, file)
+                        val form = SetupForm(hostUrl(base), handle, password, label, mode, strict, hostUrl(server), kit, file, master, confirm, accountId)
                         scope.launch {
                             try {
                                 when (val r = Setup(Vault.db).run(activity, form, { status = it }, { code = it })) {
@@ -251,10 +297,11 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
                                     is String -> finished = r
                                 }
                                 password = ""
+                                confirm = ""
                                 status = ""
                             } catch (e: Exception) {
                                 status = ""
-                                error = friendly(e)
+                                error = if (master && e.code() == "weak_password") "The master password needs at least 12 characters." else friendly(e)
                             } finally {
                                 kit = ""
                                 busy = false
@@ -280,19 +327,25 @@ private fun KitConfirm(
     var b by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     SectionCard(title) {
-        Text("Write it down on paper and keep it safe. With your rootcard it opens Rootpass if every device is lost. It is shown only once.")
+        Text("Write it down on paper and keep it safe. With your ${if (k.check) "rootcard" else "master password"} it opens Rootpass " +
+            "if every device is lost. It is shown only once.")
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         ) {
-            Text(k.kit, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            Text(k.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(16.dp))
         }
-        Text("Check what you wrote:", fontWeight = FontWeight.Medium)
-        Field("Group ${k.first}", a, { a = it; error = "" })
-        Field("Group ${k.second}", b, { b = it; error = "" }, last = true)
+        if (k.check) {
+            Text("Check what you wrote:", fontWeight = FontWeight.Medium)
+            Field("Group ${k.first}", a, { a = it; error = "" })
+            Field("Group ${k.second}", b, { b = it; error = "" }, last = true)
+        } else {
+            // THREAT_MODEL AR-P1: the kit and the master password are the two halves; they must not be kept together.
+            Banner(S1.KIT_NOTE, Tone.WARNING)
+        }
         Banner(error, Tone.ERROR)
         PrimaryButton("I wrote it down", onClick = {
             if (k.matches(a, b)) {
@@ -315,6 +368,8 @@ private fun KitConfirm(
 fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val strictMode = remember { Vault.meta()?.optBoolean("strict") == true }
+    val master = remember { Vault.isPassword() }
+    val secret = S1.secretName(master)
     // [RC-6], [UNL-3]: set when this unlock needs the rootcard password although the phone is in everyday mode.
     var needed by remember { mutableStateOf<String?>(null) }
     val strict = strictMode || needed != null
@@ -381,7 +436,7 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
         Spacer(Modifier.height(20.dp))
         Text("Rootpass is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            needed?.let { Instance.message(it) } ?: if (strict) "Type your rootcard password, then confirm with your fingerprint, face or screen lock."
+            needed?.let { Instance.message(it, master) } ?: if (strict) "Type your $secret, then confirm with your fingerprint, face or screen lock."
             else "Unlock with your fingerprint, face or screen lock.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -389,7 +444,7 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
         )
         if (strict) {
-            Field("rootcard password", password, { password = it; error = "" }, secret = true, reveal = showPassword,
+            Field(secret, password, { password = it; error = "" }, secret = true, reveal = showPassword,
                 onReveal = { showPassword = !showPassword }, last = true)
         }
         Banner(error, Tone.ERROR)
@@ -1002,6 +1057,9 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     var backup by remember { mutableStateOf(Vault.backupState()) }
     var kitPassword by remember { mutableStateOf("") }
+    // [S1-2]: the kind of identity decides what the secret is called and what sync asks for.
+    val master = remember { Vault.isPassword() }
+    val secret = S1.secretName(master)
     var kitBusy by remember { mutableStateOf(false) }
     var newKit by remember { mutableStateOf<Vault.NewKit?>(null) }
     var confirmKey by remember { mutableStateOf(false) }
@@ -1127,8 +1185,11 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
                 OutlinedButton(onClick = { scope.launch { Vault.runSync() } }) { Text("Sync now") }
             } else {
                 Field("Sync server", url, { url = it }, keyboard = KeyboardType.Uri)
-                Field("rootcard password", password, { password = it }, secret = true, last = true, hint = "Proves to the server that this phone is yours")
-                Button(enabled = password.isNotEmpty(), onClick = {
+                // [SRV-21]: a password identity registers with this phone's own key; no password is involved.
+                if (!master) {
+                    Field("rootcard password", password, { password = it }, secret = true, last = true, hint = "Proves to the server that this phone is yours")
+                }
+                Button(enabled = master || password.isNotEmpty(), onClick = {
                     val pw = password
                     password = ""
                     status = "Registering…"
@@ -1178,6 +1239,11 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
 
         if (registered) {
             SectionCard("Add a device") {
+                if (master) {
+                    // [PW-1]: the new device asks for the account id, with the master password.
+                    Text("The new device asks for this account id and your master password:")
+                    Text(Vault.account() ?: "", fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 6.dp))
+                }
                 val p = pending
                 fun lookUp() {
                     scope.launch {
@@ -1321,7 +1387,7 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
                     FilterChip(plainFormat == "bitwarden-json", { plainFormat = "bitwarden-json" }, label = { Text("JSON (all items)") })
                     FilterChip(plainFormat == "bitwarden-csv", { plainFormat = "bitwarden-csv" }, label = { Text("CSV (logins, notes)") })
                 }
-                Field("rootcard password", plainPassword, { plainPassword = it }, secret = true, last = true)
+                Field(secret, plainPassword, { plainPassword = it }, secret = true, last = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(plainUnderstood, { plainUnderstood = it })
                     Text("I understand the file is not encrypted")
@@ -1354,7 +1420,7 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
             } else {
                 SectionCard("Emergency kit") {
                     Text("Lost or exposed your kit? Make a new one. The store gets a new key, so the old kit opens nothing saved from now on.")
-                    Field("rootcard password", kitPassword, { kitPassword = it }, secret = true, last = true)
+                    Field(secret, kitPassword, { kitPassword = it }, secret = true, last = true)
                     PrimaryButton("Make a new kit", enabled = kitPassword.isNotEmpty(), busy = kitBusy, onClick = {
                         val pw = kitPassword
                         kitPassword = ""
