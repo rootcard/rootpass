@@ -857,6 +857,12 @@ each other and the server only introduces them (`direct`). THREAT_MODEL.md T-P24
   in the browser's session storage (memory only, extension pages only) for at most five minutes, and the vault page's
   editor opens with them: an update of the login for the same origin and username, or a new login for that origin.
   Nothing is saved until the user saves it there.
+- **[CLI-12]** **A stable extension ID.** The extension's passkey ([UNL-1]) and its local storage are bound to its
+  origin `chrome-extension://<id>`, so every build of one channel has the same ID, and a release never changes it.
+  The Chrome Web Store listing fixes the ID; the build for Load unpacked carries that listing's public key as the
+  manifest `key`, so it gets the same ID, and the upload to the store carries no `key`. The build checks that the key
+  gives the listing's ID. A build with another ID (an Edge Add-ons listing, or an older unpacked build without the
+  key) is another extension: it cannot use the passkey or the storage of the first and is enrolled as a new device.
 
 ### 13.1 One-time codes
 
@@ -967,3 +973,8 @@ the file alone. A second implementation passes both files.
    unimplemented: a `D` without user verification would let anyone with the browser profile and the cached `R` open
    the vault. Clients do not trust `prf.enabled` at creation (Windows Hello reports `false` and still evaluates) and
    prove PRF with an assertion before using the passkey.
+9. **Folder sync** (a store kept as files in a folder that Dropbox, Syncthing or similar syncs, instead of a server).
+   *Decided (owner, 2026-12-20):* no. Stores sync through the server's copy or directly between devices ([SRV-16]);
+   the encrypted export file ([EXP-1]) stays the manual backup and the way back with the kit ([UNL-4]). A folder would
+   add a sync path without a server that refuses bad writes ([SRV-6]), file handling in both clients and new merge
+   cases, for little over what direct mode gives. KeePass's KDBX stays out ([EXP-4]). #53 keeps the evaluation.
