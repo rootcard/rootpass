@@ -859,3 +859,9 @@ the file alone. A second implementation passes both files.
    unimplemented: a `D` without user verification would let anyone with the browser profile and the cached `R` open
    the vault. Clients do not trust `prf.enabled` at creation (Windows Hello reports `false` and still evaluates) and
    prove PRF with an assertion before using the passkey.
+9. **Folder sync** (a store kept as files in a folder that Dropbox, Syncthing or similar syncs, instead of a server).
+   *Decided (2026-12-20):* after the external review (v2, #53). The export format ([EXP-1]) already holds what such a
+   file needs and devices already refuse old and forked heads ([HED-3]), so it is a transport, not a new format. Each
+   device writes only its own file and merges the others' with [CLI-8], because a cloud folder resolves two writers of
+   one file by keeping one of them; the file never holds `R`, `pin(R)` or a value derived from a password or `R` alone,
+   so a copied folder allows no offline guessing (#50). KeePass's KDBX stays out ([EXP-4]).
