@@ -6,7 +6,7 @@ import { ERROR } from './ui.js';
 import { b64, unlockDevice, unb64 } from './device.js';
 import { compareLogs, fetchLog, signIn } from './rootcard-client.js';
 import { REASONS, REENTRY_DAYS, passwordReason } from './instance.js';
-import { S1_ERRORS, isPassword, secretName, typedR } from './s1.js';
+import { S1_ERRORS, isPassword, kitSheet, secretName, typedR } from './s1.js';
 import { generatePassword } from './generator.js';
 import { ASKS, IDLE_MS, answer } from './answer.js';
 import { SAVE_WAIT_MS, savePlan } from './autofill.js';
@@ -334,7 +334,7 @@ $('kit-new').addEventListener('submit', async (ev) => {
     }
     const pick = () => crypto.getRandomValues(new Uint8Array(1))[0];
     newKit = { box: core.kitBox(kit, r, meta.account), auth, groups: kit.split('-').slice(1), i: 1 + (pick() % 7), j: 8 + (pick() % 6) };
-    $('kit-code').textContent = pw ? `${kit}\n\nAccount id: ${meta.account}` : kit;
+    $('kit-code').textContent = pw ? kitSheet(kit, meta.account) : kit;
     $('g1').textContent = newKit.i;
     $('g2').textContent = newKit.j;
     f.hidden = true;

@@ -128,8 +128,9 @@ try {
     await a.evaluate(tabA, `(() => { const f = document.getElementById('signin');
       f.master.value = ${JSON.stringify(master)}; f.confirm.value = ${JSON.stringify(master)}; f.requestSubmit(); })()`);
     const kitText = await a.waitFor(tabA, "document.getElementById('kit').hidden ? '' : document.getElementById('kit-code').textContent", 60000);
-    const [kit, account] = [(kitText ?? '').split('\n')[0], /Account id: (U[0-9A-Z]{26})$/.exec(kitText ?? '')?.[1]];
+    const [kit, account] = [(kitText ?? '').split('\n')[0], /Account id: (U[0-9A-Z]{26})\n/.exec(kitText ?? '')?.[1]];
     check('password setup shows the kit with the account id', /^RP1-/.test(kit) && !!account, kitText ? 'RP1-… / account id' : await text(a, tabA));
+    check('the kit says to keep it apart from the master password', /together open everything\. Keep the kit apart/.test(kitText ?? ''), '');
     const groups = await a.evaluate(tabA, "[...document.querySelectorAll('.kit-group')].every((l) => l.hidden)");
     check('no kit groups are retyped in a password identity', groups === true, String(groups));
     await a.evaluate(tabA, "document.getElementById('kit-confirm').requestSubmit()");

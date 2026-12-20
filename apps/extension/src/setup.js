@@ -7,7 +7,7 @@ import * as db from './db.js';
 import { b64, unb64 } from './device.js';
 import { SyncError, server } from './sync.js';
 import { peers } from './peer.js';
-import { S1_ERRORS } from './s1.js';
+import { S1_ERRORS, kitSheet } from './s1.js';
 import { canonicalString } from './vendor/rootcard/src/index.js';
 import { qrMatrix, qrSvg } from './qr.js';
 
@@ -245,6 +245,7 @@ function showKit(core, { account, kit, kitBox, device, label, text, check }) {
   }
   $('kit-text-rootcard').hidden = !check;
   $('kit-text-password').hidden = check;
+  $('kit-warn-password').hidden = check;
   $('signin').hidden = true;
   $('kit').hidden = false;
   status('');
@@ -357,7 +358,7 @@ async function setUpWithPassword(core, form, f) {
     await db.put('meta', 'kitauth', { key: auth });
     showKit(core, {
       account, kit, kitBox: core.kitBox(kit, r, account), device, label: meta.label,
-      text: `${kit}\n\nAccount id: ${account}`, check: false,
+      text: kitSheet(kit, account), check: false,
     });
   } catch (e) {
     const code = e.code ?? e.message;

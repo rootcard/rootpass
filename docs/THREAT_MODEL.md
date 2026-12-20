@@ -142,7 +142,9 @@ it still lacks `D` (G-P1).
 
 - **AR-P1: The kit plus the rootcard password opens everything.** That is its purpose. A thief needs both, and the kit
   is kept on paper apart from devices. *Advice:* store the kit with the same care as the recovery card, but in another
-  place; replace it after any doubt ([KIT-4]).
+  place; replace it after any doubt ([KIT-4]). In a password identity the pair is the kit and the master password:
+  the kit is kept apart from anything that holds the password (a note, a hint, another password manager), and the
+  password is never written on it. The client says so at setup and prints it on the kit ([KIT-2]).
 - **AR-P2: A stolen device that is not yet revoked can race the revocation.** It holds `VK` and can sign a new epoch of
   its own. The server keeps whichever head arrives first; the owner then sees `fork` and moves the items to a new store
   from a trusted device.

@@ -23,6 +23,10 @@ export function typedR(core, password, account, store) {
   return r;
 }
 
+/** What a password identity's kit says under the code ([KIT-2], THREAT_MODEL AR-P1): printed with it. */
+export const kitSheet = (kit, account) => `${kit}\n\nAccount id: ${account}\n\n${KIT_NOTE}`;
+export const KIT_NOTE = 'This kit and your master password together open everything. Keep the kit apart from anything that holds the password, and never write the password on it.';
+
 /** Messages for the codes a password identity adds. */
 export const S1_ERRORS = {
   wrong_password: 'That is not the master password.',

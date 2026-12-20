@@ -18,7 +18,8 @@ Chrome/Edge extension, Android app, Rust core and an optional sync server that o
 - **Local first.** Every store is encrypted on each device and works offline.
 - **Sync of your choice.** `rootpassd` either keeps an encrypted copy of your stores or only introduces your devices,
   which then sync directly with each other.
-- **Emergency kit.** A printed code, together with rootcard, brings everything back if every device is lost.
+- **Emergency kit.** A printed code, together with rootcard, brings everything back if every device is lost. With a
+  master password instead of rootcard, the kit and the master password together open everything: keep them apart.
 - **Features.** Logins, notes, cards, identities, SSH keys and PKI keys with certificates, autofill, one-time codes (TOTP), a password generator, password health (weak, reused and old), import from
   Bitwarden, Proton Pass, KeePassXC, Chrome and Firefox, encrypted export, and unencrypted export to Bitwarden JSON or CSV.
 

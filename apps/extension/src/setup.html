@@ -21,7 +21,8 @@
     </div>
     <div id="s1-password" hidden>
       <p class="warn">Nobody can reset a master password, and it cannot be changed later. If you forget it and lose
-        your devices, your stores are gone, emergency kit or not. Use a passphrase of several words.</p>
+        your devices, your stores are gone, emergency kit or not. Use a passphrase of several words. The master password
+        and the emergency kit together open everything, so they must never be kept in the same place.</p>
       <label id="account-row" hidden>Account id of your rootpass (shown on a device that has it, under Sync, and printed
         on your emergency kit) <input name="account" autocomplete="off" spellcheck="false" placeholder="U…"></label>
       <label>Master password (at least 12 characters) <input name="master" type="password" minlength="12" autocomplete="new-password"></label>
@@ -45,6 +46,9 @@
       password you can recover everything if you lose every device. Nobody else can.</p>
     <p id="kit-text-password" hidden>Write this down or print it, with the account id below it. With it and your master
       password you can recover everything if you lose every device. Without the master password it opens nothing.</p>
+    <p id="kit-warn-password" class="warn" hidden><strong>The kit and the master password together open everything.</strong>
+      Keep the kit apart from anything that holds the password (a note, a password hint, another password manager), and
+      never write the password on the kit.</p>
     <pre id="kit-code"></pre>
     <form id="kit-confirm">
       <label class="kit-group">Type group <span id="g1"></span> <input name="a" required autocomplete="off"></label>
