@@ -65,14 +65,16 @@ async function join(core, api, device, account, label, password = false) {
   const deadline = Date.now() + 10 * 60 * 1000;
   let net;
   try {
-    while (Date.now() < deadline) {
+    for (let round = 0; Date.now() < deadline; round++) {
       await sleep(2000);
       if (!api.signedIn) {
-        // The approver registers this device ([SRV-22]); until then the sign-in is refused.
+        // The approver registers this device ([SRV-22]); until then the sign-in is refused. Sign-ins count against
+        // the identity's rate limit ([SRV-10]), which the approver needs too: try only every fourth round.
+        if (round % 4 !== 0) continue;
         try {
           await api.login(account, device);
         } catch (e) {
-          if (e.code === 'unauthorized') continue;
+          if (e.code === 'unauthorized' || e.code === 'rate_limited') continue;
           throw e;
         }
       }

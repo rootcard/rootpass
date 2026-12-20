@@ -237,6 +237,9 @@ try {
       check('the kit without the master password registers nothing', /does not know this account id with this kit/.test(denied ?? ''), denied);
       const back = await recoverWith(master);
       check('the kit and the master password recover the store', /^Recovered 1 store/.test(back ?? ''), back);
+      // The server counts sign-ins per address and minute ([SRV-10]) and every browser here has one address: let the
+      // window pass before the next part signs in to the same server.
+      if (process.env.ROOTPASS_TEST_SERVER) await sleep((61 - (Math.floor(Date.now() / 1000) % 60)) * 1000);
     }
   }
 

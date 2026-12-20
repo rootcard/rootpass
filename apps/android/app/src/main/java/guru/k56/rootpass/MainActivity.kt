@@ -668,6 +668,12 @@ private fun ItemList(onOpen: (String) -> Unit, onNew: (String) -> Unit, onSettin
                                 Text(Health.labels(health[id]).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
                             }
                         }
+                        if (!selecting && item.optString("type") == "login" && f.optString("username").isNotEmpty()) {
+                            TextButton(onClick = {
+                                Clip.copy(context, f.optString("username"))
+                                Vault.status = "Username copied. The clipboard is cleared in 30 seconds."
+                            }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) { Text("User") }
+                        }
                         if (!selecting && item.optString("type") == "login" && f.optString("totp").isNotEmpty()) {
                             TextButton(onClick = {
                                 val c = Totp.of(item)
@@ -1096,6 +1102,8 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
         }
     }
     var confirmFolder by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var renameTo by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     val pickImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -1183,6 +1191,51 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
             }
             if (registered) {
                 OutlinedButton(onClick = { scope.launch { Vault.runSync() } }) { Text("Sync now") }
+                // [SRV-16]: where the stores are kept. Another device may have changed it; the last known mode is shown.
+                val current = if (cfg?.optString("mode") == "direct") "direct" else "copy"
+                var chosen by remember(current) { mutableStateOf(current) }
+                Text("Where your stores are kept", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
+                for ((m, title) in listOf(
+                    "copy" to "An encrypted copy on the server",
+                    "direct" to "Only on your devices: they sync directly with each other",
+                )) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(chosen == m) { chosen = m },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(chosen == m, { chosen = m })
+                        Text(title)
+                    }
+                }
+                if (chosen == "direct") {
+                    Text(
+                        "Devices sync only while both are unlocked, and the server cannot restore your stores. If you lose " +
+                            "every device, an export file is your only way back, so export regularly.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (chosen != current) {
+                    OutlinedButton(onClick = {
+                        val m = chosen
+                        status = "Changing where your stores are kept…"
+                        error = ""
+                        scope.launch {
+                            try {
+                                Vault.setMode(m)
+                                status = if (m == "direct") {
+                                    "The server no longer keeps a copy. Your devices sync with each other while unlocked."
+                                } else {
+                                    "The server keeps an encrypted copy again."
+                                }
+                            } catch (e: Exception) {
+                                status = ""
+                                error = "Could not change where your stores are kept: ${friendly(e)}"
+                            }
+                            cfg = Vault.syncConfig()
+                            backup = Vault.backupState()
+                        }
+                    }) { Text("Save where stores are kept") }
+                }
             } else {
                 Field("Sync server", url, { url = it }, keyboard = KeyboardType.Uri)
                 // [SRV-21]: a password identity registers with this phone's own key; no password is involved.
@@ -1286,8 +1339,26 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
         SectionCard("Folders") {
             if (Vault.folders.isEmpty()) Text("Group items in folders. Removing a folder keeps its items.")
             for ((fid, name) in Vault.folders) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (renaming == fid) {
+                    // [FLD-8]: a new name for the folder; its items follow by its id.
+                    Field("New name for $name", renameTo, { renameTo = it.take(Items.FOLDER_NAME_MAX) }, last = true)
+                    Row {
+                        TextButton(enabled = renameTo.isNotBlank() && renameTo.trim() != name, onClick = {
+                            val n = renameTo
+                            renaming = null
+                            scope.launch {
+                                try {
+                                    Vault.setFolder(fid, n)
+                                } catch (e: Exception) {
+                                    error = "Could not rename the folder: ${if (e is Items.Invalid) e.code() else friendly(e)}"
+                                }
+                            }
+                        }) { Text("Save name") }
+                        TextButton(onClick = { renaming = null }) { Text("Cancel") }
+                    }
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f))
+                    TextButton(onClick = { renaming = fid; renameTo = name; confirmFolder = null }) { Text("Rename") }
                     TextButton(onClick = {
                         // Two taps instead of a modal dialog. The items stay, without a folder.
                         if (confirmFolder != fid) {

@@ -419,6 +419,11 @@ impl Store {
         self.with(|s| s.set_kit(&k, now, &mut random()?).map_err(err))
     }
 
+    /// The head key's signature over a deletion of this store at its head's revision ([SRV-9]).
+    pub fn delete_request(&self) -> R<Vec<u8>> {
+        self.with(|s| Ok(s.delete_request().to_vec()))
+    }
+
     /// Whether the store's kit is the one with box `kit_box` ([KIT-4]).
     pub fn has_kit(&self, kit_box: Vec<u8>) -> R<bool> {
         let mut b = kit_box;

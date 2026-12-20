@@ -46,12 +46,12 @@ Legend: ✓ done · `#n` missing, tracked in that issue · n/a not relevant, wit
 | Created and changed time shown in the editor | [FLD-7] | ✓ | ✓ |
 | Conflict copies marked in the list and the editor until saved or deleted | [FLD-6], [CLI-8] | ✓ | ✓ |
 | Folders: add, remove (items stay), pick in the editor, filter the list | [FLD-8] | ✓ | ✓ |
-| Rename a folder | [FLD-8] | ✓ | #47 |
+| Rename a folder | [FLD-8] | ✓ | ✓ |
 | Search over titles, usernames, addresses and other non-secret fields | | ✓ | ✓ |
 | Filter the list by item type | | ✓ | ✓ |
 | Select several items (all shown at once), move to or out of a folder, delete | [FLD-10] | ✓ | ✓ |
 | Copy a login's password and current code straight from the list | [CLI-4] | ✓ | ✓ |
-| Copy a login's username straight from the list | | ✓ | #47 |
+| Copy a login's username straight from the list | | ✓ | ✓ |
 | Open an item read-only before editing it | | ✓ detail view beside the list | n/a (the small screen opens the editor) |
 | Keyboard: `/` to search, `Esc` to close an item | | ✓ | n/a (no keyboard expected) |
 | A letter tile per item in the list, drawn locally; no favicons are fetched | [ITM-5] | ✓ (type icons for other types) | ✓ |
@@ -86,7 +86,7 @@ Legend: ✓ done · `#n` missing, tracked in that issue · n/a not relevant, wit
 |---|---|---|---|
 | Turn on sync with a server (rootcard password registers the device) | §11, [CLI-8] | ✓ | ✓ |
 | Sync now, and the last sync's state | [CLI-8] | ✓ | ✓ |
-| Choose where stores are kept: on the server, or directly between devices | [SRV-16], §11.5 | ✓ | #45 |
+| Choose where stores are kept: on the server, or directly between devices | [SRV-16], §11.5 | ✓ | ✓ |
 | Direct sync between devices while unlocked | §11.5 | ✓ | ✓ |
 | List devices, with added date and weaker ones marked | §9 | ✓ | ✓ |
 | Add a device: type the code, approve after seeing its name | [ENR-2] | ✓ | ✓ |

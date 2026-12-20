@@ -1215,6 +1215,38 @@ object Vault {
         runSync()
     }
 
+    /**
+     * Choose whether the server keeps a copy of the stores (`copy`) or only introduces the devices (`direct`)
+     * ([SRV-16]). Switching to direct first brings this phone up to date, then deletes the server's copy with the head
+     * key's signature ([SRV-9]). → SyncError `not_empty` when the server holds a store this phone does not.
+     */
+    suspend fun setMode(mode: String) {
+        val cfg = syncConfig()?.takeIf { it.optBoolean("registered") } ?: throw IllegalStateException("Turn on sync first.")
+        if (mode != "copy" && mode != "direct") throw IllegalStateException("bad_field")
+        if (mode == cfg.optString("mode", "copy")) return
+        if (mode == "direct") syncOnce() // a failure here stops the switch: the server's copy may hold what this phone lacks
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val (s, _, sid) = requireOpen()
+                val a = serverApi(cfg)
+                if (mode == "direct") {
+                    val stores = a.call("GET", "/stores").getJSONArray("stores")
+                    for (i in 0 until stores.length()) {
+                        val id = stores.getJSONObject(i).getString("store")
+                        if (id != sid) throw SyncError("not_empty")
+                        // Only a copy this phone fully holds is deleted: the sync above must have agreed on this head.
+                        if (canon(a.call("GET", "/stores/$id").getJSONObject("head")) != s.head()) throw SyncError("stale")
+                        val body = JSONObject().put("rev", JSONObject(s.head()).get("rev")).put("sig", b64(s.deleteRequest()))
+                        a.call("POST", "/stores/$id/delete", body.toString())
+                    }
+                }
+                a.call("PUT", "/settings", JSONObject().put("mode", mode).toString())
+                db.put("meta", "sync", (syncConfig() ?: cfg).put("mode", mode).toString())
+            }
+        }
+        scheduleSync(0)
+    }
+
     // -- Enrollment of another device ([ENR-3], [ENR-4]) --------------------------------------------------------------
 
     class Pending(val t: ByteArray, val request: ByteArray, val label: String)

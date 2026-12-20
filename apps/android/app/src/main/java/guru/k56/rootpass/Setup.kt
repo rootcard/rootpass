@@ -346,16 +346,20 @@ class Setup(private val db: Kv) {
         var net: Peers? = null
         var rtc: Rtc? = null
         val known = java.util.concurrent.ConcurrentHashMap<String, String>()
+        var round = 0
         try {
             while (System.currentTimeMillis() < deadline) {
                 delay(2000)
                 val joined = withContext(Dispatchers.IO) {
                     if (!api.signedIn) {
-                        // The approver registers this device ([SRV-22]); until then the sign-in is refused.
+                        // The approver registers this device ([SRV-22]); until then the sign-in is refused. Sign-ins
+                        // count against the identity's rate limit ([SRV-10]), which the approver needs too: try only
+                        // every fourth round.
+                        if (round++ % 4 != 0) return@withContext 0
                         try {
                             api.login(account, device)
                         } catch (e: HttpError) {
-                            if (e.code == "unauthorized") return@withContext 0
+                            if (e.code == "unauthorized" || e.code == "rate_limited") return@withContext 0
                             throw e
                         }
                     }
