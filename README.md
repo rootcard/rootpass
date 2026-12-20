@@ -2,9 +2,8 @@
 
 # rootpass
 
-End-to-end encrypted password manager unlocked with your [rootcard](https://github.com/rootcard/rootcard) identity
-Both the extension and the Android app can also be set up with a master password instead of rootcard.
-Chrome/Edge extension, Android app, Rust core and an optional sync server that only sees ciphertext.
+End-to-end encrypted password manager unlocked with your [rootcard](https://github.com/rootcard/rootcard) identity, or with a master
+password instead. Chrome/Edge extension, Android app, Rust core and an optional sync server that only sees ciphertext.
 
 > **Not yet reviewed.** rootpass works end to end, but nobody outside the project has reviewed the design or the code
 > yet. Do not store passwords you cannot afford to lose or leak until the external review
