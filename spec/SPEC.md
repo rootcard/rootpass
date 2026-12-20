@@ -860,8 +860,7 @@ the file alone. A second implementation passes both files.
    the vault. Clients do not trust `prf.enabled` at creation (Windows Hello reports `false` and still evaluates) and
    prove PRF with an assertion before using the passkey.
 9. **Folder sync** (a store kept as files in a folder that Dropbox, Syncthing or similar syncs, instead of a server).
-   *Decided (2026-12-20):* after the external review (v2, #53). The export format ([EXP-1]) already holds what such a
-   file needs and devices already refuse old and forked heads ([HED-3]), so it is a transport, not a new format. Each
-   device writes only its own file and merges the others' with [CLI-8], because a cloud folder resolves two writers of
-   one file by keeping one of them; the file never holds `R`, `pin(R)` or a value derived from a password or `R` alone,
-   so a copied folder allows no offline guessing (#50). KeePass's KDBX stays out ([EXP-4]).
+   *Decided (owner, 2026-12-20):* no. Stores sync through the server's copy or directly between devices ([SRV-16]);
+   the encrypted export file ([EXP-1]) stays the manual backup and the way back with the kit ([UNL-4]). A folder would
+   add a sync path without a server that refuses bad writes ([SRV-6]), file handling in both clients and new merge
+   cases, for little over what direct mode gives. KeePass's KDBX stays out ([EXP-4]). #53 keeps the evaluation.
