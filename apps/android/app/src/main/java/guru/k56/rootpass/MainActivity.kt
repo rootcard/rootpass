@@ -583,7 +583,10 @@ private fun ItemList(onOpen: (String) -> Unit, onNew: (String) -> Unit, onSettin
                     }
                 },
                 onDone = { endSelection() },
-            ) else Header(Vault.storeName.ifEmpty { "Rootpass" }) {
+            ) else Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The logo, not the store name ("Personal" for every store so far): it leaves room for the actions.
+                BrandMark(36.dp)
+                Spacer(Modifier.weight(1f))
                 if (Vault.items.values.any { it.optString("type") == "login" && Items.fields(it).optString("totp").isNotEmpty() }) {
                     TextButton(onClick = onCodes) { Text("OTP") }
                 }
