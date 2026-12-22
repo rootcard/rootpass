@@ -50,7 +50,7 @@ try {
     f.master.value = f.confirm.value = ${JSON.stringify(master)}; f.requestSubmit(); })()`);
   await must(s, "!document.getElementById('kit').hidden", 60000);
   await b.evaluate(s, "document.getElementById('kit-confirm').requestSubmit()");
-  await must(s, "document.getElementById('status').textContent.startsWith('rootpass is set up')");
+  await must(s, "document.getElementById('status').textContent.startsWith('Rootpass is set up')");
 
   // The vault with the invented items, imported as a user would.
   await b.send('Page.navigate', { url: url('vault.html') }, s);
