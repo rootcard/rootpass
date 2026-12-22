@@ -8,6 +8,11 @@ this file in the same commit. Checked against version 0.6.3 and the stores' rule
 Both descriptions say that rootpass is not externally reviewed and recommend a separate backup, as the clients do
 (DECISIONS.md, [#131](https://github.com/rootcard/rootpass/issues/131)).
 
+**No lists of other products' names** in a description, summary or title. The Web Store rejected 0.6.3 on 2026-12-22 for
+[keyword spam](https://developer.chrome.com/docs/webstore/troubleshooting/#keyword-stuffing) because the import line
+named seven products. Say "other password managers" instead; the site and the client's import screen name them. The same
+goes for Google Play.
+
 ## Shared
 
 | Field | Value |
@@ -38,7 +43,7 @@ What it does
 • Saves a login you have typed, after you confirm it
 • Generates passwords and shows one-time codes (TOTP)
 • Finds weak, reused and old passwords on your device, and checks for breached ones when you ask
-• Imports from Bitwarden, Proton Pass, KeePassXC, KeePass, Chrome, Edge and Firefox
+• Imports from other password managers and from browsers
 • Exports an encrypted backup file, or an unencrypted one if you want to move away
 
 Sync is your choice
@@ -131,7 +136,7 @@ What it does
 • Offers to save a login you have typed
 • Generates passwords and shows one-time codes (TOTP)
 • Finds weak, reused and old passwords on your phone, and checks for breached ones when you ask
-• Imports from Bitwarden, Proton Pass, KeePassXC, KeePass, Chrome, Edge and Firefox
+• Imports from other password managers and from browsers
 • Exports an encrypted backup file, or an unencrypted one if you want to move away
 
 Sync is your choice
