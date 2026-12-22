@@ -105,8 +105,8 @@ Sync is optional and needs a server of the user's own; it is not needed to revie
 | File | Use |
 |---|---|
 | `images/chrome-1-vault.png` … `chrome-5-setup.png` | Screenshots, 1280 × 800, in this order |
-| `images/chrome-promo-440x280.png` | Small promo tile |
-| `images/chrome-marquee-1400x560.png` | Marquee tile (optional) |
+| `images/chrome-promo-440x280.png` | Small promo tile (the owner's artwork) |
+| `images/chrome-marquee-1400x560.png` | Marquee tile, optional (the owner's artwork) |
 | `apps/extension/icons/icon-128.png` | Store icon |
 
 ## Google Play
@@ -204,7 +204,7 @@ rootpass is an autofill service. When the user fills a login in an app, rootpass
 | File | Use | Alt text |
 |---|---|---|
 | `images/play-icon-512.png` | App icon | |
-| `images/play-feature-1024x500.png` | Feature graphic | The rootpass key icon and name |
+| `images/play-feature-1024x500.png` | Feature graphic (the owner's artwork) | The Rootpass name and icon beside a safe with two locks and two keys |
 | `images/play-1-vault.png` | Phone screenshot | List of saved logins, cards and notes with copy buttons |
 | `images/play-2-login.png` | Phone screenshot | A login open for viewing and editing |
 | `images/play-3-codes.png` | Phone screenshot | One-time codes for three logins with the time left |
@@ -213,10 +213,12 @@ rootpass is an autofill service. When the user fills a login in an app, rootpass
 
 ## Making the images again
 
-The pictures show the real clients with the invented items in `demo/items.json`. No real site, person or account is in
+The screenshots show the real clients with the invented items in `demo/items.json`. No real site, person or account is in
 them. Make them again when the look changes.
 
-- **Extension and graphics:** `node apps/extension/scripts/store-images.mjs [path to chrome]`, after
+- **Extension and Play icon:** `node apps/extension/scripts/store-images.mjs [path to chrome]`, after
   `scripts/build-wasm.sh` and `scripts/vendor-rootcard.sh`. The popup is drawn over an invented sign-in page.
 - **Android:** run the workflow [Store screenshots](../../.github/workflows/store-screenshots.yml) and put its artifact
   `play-screenshots` in `images/`. It runs `StoreScreenshotsTest` on an emulator.
+- **Promo tiles and feature graphic:** not made by a script. The owner made them with an image generator (2026-12-22);
+  a new version replaces the file, in the same size.
