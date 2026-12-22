@@ -997,7 +997,7 @@ try {
           f.password.value = ${JSON.stringify(password)}; f.querySelector('input[value=sync]').click();
           f.server.value = ${JSON.stringify(syncUrl)}; f.requestSubmit(); })()`);
         const taken = await d.waitFor(tabD, "/failed/.test(document.getElementById('status').textContent) && document.getElementById('status').textContent", 60000);
-        check('a new rootpass is not started where the identity has one', /already has a rootpass/.test(taken ?? '')
+        check('a new rootpass is not started where the identity has one', /already has a Rootpass/.test(taken ?? '')
           && await d.evaluate(tabD, "document.getElementById('kit').hidden"), taken);
         await d.evaluate(tabD, "document.getElementById('status').textContent = ''");
         const wrongKit = kit.slice(0, -1) + (kit.endsWith('0') ? '1' : '0');
