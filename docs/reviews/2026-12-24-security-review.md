@@ -75,7 +75,7 @@ the method an endpoint handles, and refuse requests whose `Origin` names a web p
 those fails, the store keeps the new key with the old head: every later commit fails its own check, and an item
 written in between does not read under any head. No head that fails verification is returned, both clients reopen the
 saved copy after a core error, and the clients do not reach the failure today (a rotation does not make the body
-larger). #173 proposes to replace the key only once the new head verified.
+larger). #173 proposes to replace the key only once the new head verified. Fixed that way since.
 
 ### CI1: which CI run a release takes its files from
 
