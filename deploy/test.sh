@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs the server with compose.yaml as a user does, from an image made of target/server (scripts/package-server.sh),
-# under https://localhost with a certificate from Caddy's own CA. Needs Docker and the ports 80 and 443.
+# under https://localhost with a certificate from Caddy's own CA. Needs Docker. Only the port differs from an
+# installation: 18443, since 443 may be taken where the test runs.
 set -eu
 cd "$(dirname "$0")/.."
 repo="$PWD"
@@ -13,6 +14,7 @@ cd "$dir"
 
 if docker compose config -q 2> /dev/null; then echo "started without a domain" >&2; exit 1; fi
 printf 'ROOTPASS_DOMAIN=localhost\nROOTPASSD_MAX_STORES=3\n' > .env
+printf 'services:\n  proxy:\n    ports: !override ["127.0.0.1:18443:443"]\n' > compose.override.yaml
 trap 'docker compose logs; docker compose down -v; rm -rf "$dir"' EXIT
 docker compose up -d
 
@@ -27,8 +29,8 @@ expect() {
   echo "expected $want, got $got: $*" >&2
   exit 1
 }
-expect 401 https://localhost/v0/stores
-expect 400 -X POST https://localhost/v0/challenge -d '{}'
+expect 401 https://localhost:18443/v0/stores
+expect 400 -X POST https://localhost:18443/v0/challenge -d '{}'
 docker compose exec -T proxy wget -qO- http://rootpassd:8788/v0/stores 2>&1 | grep -q 401
 docker compose logs rootpassd | grep 'rootpassd at https://localhost '
 docker compose logs rootpassd | grep 'holds 0 of 100 identities and 0 of 256 MiB'
@@ -39,7 +41,7 @@ address() { docker inspect "$(docker compose ps -q rootpassd)" --format '{{range
 (cd "$repo" && TEST_ADDR="$(cd "$dir" && address)" TEST_ORIGIN=https://localhost \
   cargo test --locked -p rootpass-server --test rootpassd -- --ignored --exact an_installed_server_takes_an_identity)
 docker compose up -d --force-recreate rootpassd
-expect 401 https://localhost/v0/stores
+expect 401 https://localhost:18443/v0/stores
 docker compose logs rootpassd | grep 'holds 1 of 100 identities'
 docker compose cp rootpassd:/data backup
 [ "$(find backup -name 'U*.json' | wc -l)" = 1 ]
