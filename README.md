@@ -44,9 +44,10 @@ toolbar and set it up with a master password or your rootcard identity. The buil
 0.3.0 had another ID: remove it and join again as a device (after an export or with the kit at hand).
 
 **Extension (Firefox 153 or later).** Install it from
-[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/rootpass-password-manager/). Release Firefox installs only extensions signed by Mozilla, so a build from CI is
-for trying out: download `rootpass-extension-firefox` and unzip it, open `about:debugging#/runtime/this-firefox`, choose
-*Load Temporary Add-on* and pick `manifest.json`. Firefox removes it, and may remove its data, when it closes.
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/rootpass-password-manager/). Release Firefox installs only
+extensions signed by Mozilla, so a build from CI is for trying out: download `rootpass-extension-firefox` and unzip
+it, open `about:debugging#/runtime/this-firefox`, choose *Load Temporary Add-on* and pick `manifest.json`. Firefox
+removes it, and may remove its data, when it closes.
 
 **Android (11 or later).** Download `rootpass-android-release` and install `app-release.apk` on the phone. Allow
 installs from your browser or file manager when Android asks. Builds signed with the same key update in place.
