@@ -117,13 +117,15 @@ Sync is optional and needs a server of the user's own; it is not needed to revie
 ## Firefox Add-ons (addons.mozilla.org)
 
 Upload at the [Developer Hub](https://addons.mozilla.org/developers/) as a **listed** add-on for **Firefox** (desktop)
-only, not Firefox for Android. The ID `rootpass@56k.guru` is claimed by the first upload and can never change.
+only, not Firefox for Android. The ID `rootpass@56k.guru` was claimed by the first upload and can never change. Public
+since 2026-12-26: https://addons.mozilla.org/firefox/addon/rootpass-password-manager/. The address `rootpass` there is
+another developer's add-on.
 
 | Field | Value |
 |---|---|
 | File | `rootpass-firefox-X.Y.Z.zip` from the GitHub release |
 | Do you need to submit source code? | Yes: `rootpass-source-X.Y.Z.zip` from the same release, with **every** version (WebAssembly is compiled) |
-| Name | Rootpass |
+| Name | Rootpass Password Manager |
 | Summary (at most 250) | Taken from the manifest's `description` |
 | Category | Privacy & Security |
 | Experimental | No |
