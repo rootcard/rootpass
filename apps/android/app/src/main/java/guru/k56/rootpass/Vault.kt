@@ -437,6 +437,8 @@ object Vault {
         val meta = meta() ?: throw IllegalStateException("not_set_up")
         if (unlocked || store != null) lock()
         val strict = meta.optBoolean("strict")
+        // Strict mode never uses a kept half ([UNL-1]), whatever an earlier setup attempt left.
+        if (strict) setupHalf.drop()
         val pw = S1.isPassword(meta.optString("account"))
         // [RC-6], [UNL-3]: a new instance, a fork, an unconfirmed phone or the interval needs the password.
         // A slow home must not hold the unlock: after a few seconds it counts as offline (only the interval applies).

@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "rootpass"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "miniz_oxide",
  "rootcard",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "rootpass-server"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "getrandom",
  "rootcard",

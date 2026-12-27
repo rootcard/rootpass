@@ -512,8 +512,9 @@ fn normalize_url(s: &str) -> Option<String> {
         return None;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // No host has a comma: such text is a list that could not be told apart, or not an address.
-    if host.is_empty() || host.contains(['@', ',']) {
+    // No host has a comma: such text is a list that could not be told apart, or not an address. Nor a backslash, which
+    // a browser reads as the end of the host: what follows it must not name the site (T-P19).
+    if host.is_empty() || host.contains(['@', ',', '\\']) {
         return None;
     }
     let tail = &rest[host.len()..];

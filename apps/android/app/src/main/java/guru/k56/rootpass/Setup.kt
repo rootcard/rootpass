@@ -115,6 +115,7 @@ class Setup(private val db: Kv, private val half: SetupHalf? = null) {
         }
 
     private suspend fun attempt(activity: Activity, f: SetupForm, progress: (String) -> Unit, showCode: (String?) -> Unit): Any {
+        half?.drop() // the half of an earlier attempt belongs to a device that startOver forgets
         startOver()
         if (f.master) return runPassword(activity, f, progress, showCode)
         var session: RootcardSession? = null

@@ -506,7 +506,10 @@ impl Store {
         if std::ptr::eq(old, new) {
             return Err(bad_field());
         }
-        let k = arr::<32>(&kit_box)?;
+        let mut b = kit_box;
+        let k = secret32(&b);
+        b.zeroize();
+        let k = k?;
         let recs = records_from(&json(&records)?)?;
         with_device(old, |o| {
             with_device(new, |n| {
