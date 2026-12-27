@@ -875,7 +875,8 @@ object Vault {
             ) {
                 val list = JSONArray()
                 for (it in missing) list.put(it)
-                importItems(ImportPlan("rootpass-export", list, 0), sid)
+                val done = importItems(ImportPlan("rootpass-export", list, 0), sid)
+                if (done.refused.isNotEmpty()) throw IllegalStateException(done.why)
             }
         }
     }
@@ -915,7 +916,10 @@ object Vault {
     // -- Import from other password managers ([EXP-4], [EXP-5]) ------------------------------------------------------
 
     /** A parsed import, shown as counts before anything is added. Holds plaintext: drop it after use. */
-    class ImportPlan(val format: String, val items: JSONArray, val skipped: Int)
+    class ImportPlan(val format: String, val items: JSONArray, val skipped: Int, val tooLarge: List<String> = emptyList())
+
+    /** What an import did: how many items were added, and the titles of those the store refused, with the first reason. */
+    class ImportResult(val added: Int, val refused: List<String>, val why: String)
 
     const val IMPORT_MAX_BYTES = 64 * 1024 * 1024
     private const val STORE_MAX_ITEMS = 10_000
@@ -927,22 +931,35 @@ object Vault {
             val o = JSONObject(importParse(bytes, now()))
             val items = o.getJSONArray("items")
             if (records.size + items.length() > STORE_MAX_ITEMS) throw IllegalStateException("too_large")
-            ImportPlan(o.getString("format"), items, o.optInt("skipped"))
+            val large = o.getJSONArray("too_large")
+            ImportPlan(o.getString("format"), items, o.optInt("skipped"), List(large.length()) { large.getString(it) })
         } finally {
             bytes.wipe()
         }
     }
 
-    /** Add the parsed items as new items of the selected store (or `sid`) in one commit. Returns how many were added. */
-    suspend fun importItems(plan: ImportPlan, sid: String? = null): Int {
-        val added = withContext(Dispatchers.IO) {
+    /**
+     * Add the parsed items as new items of the selected store (or `sid`) in one commit. One that cannot be stored is left
+     * out and does not stop the others ([EXP-5]).
+     */
+    suspend fun importItems(plan: ImportPlan, sid: String? = null): ImportResult {
+        val result = withContext(Dispatchers.IO) {
             mutex.withLock {
                 val o = opened(sid ?: storeId)
                 var n = 0
+                val refused = mutableListOf<String>()
+                var why = ""
                 val changed = mutableMapOf<String, String?>()
                 try {
                     for (i in 0 until plan.items.length()) {
-                        val rec = o.store.putItem(ByteArray(0), plan.items.getJSONObject(i).toString())
+                        val item = plan.items.getJSONObject(i)
+                        val rec = try {
+                            o.store.putItem(ByteArray(0), item.toString())
+                        } catch (e: CoreException) {
+                            refused.add(Items.title(item))
+                            if (why.isEmpty()) why = e.code()
+                            continue
+                        }
                         val rid = JSONObject(rec).getString("id")
                         changed[rid] = rec
                         o.records[rid] = rec
@@ -951,12 +968,12 @@ object Vault {
                 } finally {
                     if (n > 0) commitHead(changed, sid ?: storeId)
                 }
-                n
+                ImportResult(n, refused, why)
             }
         }
         publish()
         scheduleSync()
-        return added
+        return result
     }
 
     /**

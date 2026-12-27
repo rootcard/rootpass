@@ -64,6 +64,10 @@ test('[EXP-4] import through the binding: parse, then add as new items', () => {
   const parsed = JSON.parse(rp.importParse(csv, now));
   assert.equal(parsed.format, 'chrome-csv');
   assert.equal(parsed.skipped, 0);
+  assert.deepEqual(parsed.too_large, []);
+  const big = new TextEncoder().encode(`name,url,username,password,note\nBig,,me,pw,${'x'.repeat(65536)}\nSmall,,me,pw,\n`);
+  const some = JSON.parse(rp.importParse(big, now));
+  assert.deepEqual([some.items.map((i) => i.fields.title), some.too_large], [['Small'], ['Big']]);
   assert.equal(parsed.items.length, 1);
   const r = rp.seedGenerate(random);
   const a = rp.Device.create(r, rand(32), account, random);

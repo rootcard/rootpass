@@ -116,6 +116,11 @@ impl ItemRecord {
     }
 }
 
+/// Whether `item` fits in a record when padded ([PAD-1], [LIM-1]).
+pub fn fits(item: &Value) -> bool {
+    Zeroizing::new(canonical(item)).len() <= ITEM_LIMIT - 4
+}
+
 /// The common item schema ([ITM-3]). Fields of known types are checked by `docs/ITEMS.md` once it exists; unknown
 /// types are kept unchanged. → `bad_item`
 pub fn check_item(v: &Value) -> Result<()> {

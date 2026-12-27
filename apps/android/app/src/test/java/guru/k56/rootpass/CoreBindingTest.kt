@@ -101,6 +101,11 @@ class CoreBindingTest {
         val o = JSONObject(importParse(csv, 1_800_000_000))
         assertEquals("chrome-csv", o.getString("format"))
         assertEquals(1, o.getJSONArray("items").length())
+        assertEquals(0, o.getJSONArray("too_large").length())
+        val big = "name,url,username,password,note\nBig,,me,pw,${"x".repeat(65536)}\nSmall,,me,pw,\n".toByteArray()
+        val some = JSONObject(importParse(big, 1_800_000_000))
+        assertEquals(1, some.getJSONArray("items").length())
+        assertEquals("Big", some.getJSONArray("too_large").getString(0))
         val e = runCatching { importParse("nope".toByteArray(), 1_800_000_000) }.exceptionOrNull()
         assertTrue(e is CoreException && e.code() == "bad_import")
     }

@@ -1264,6 +1264,9 @@ private fun TotpLive(uri: String) {
     }
 }
 
+/** Up to ten of the titles of items that an import leaves out. */
+private fun someTitles(titles: List<String>): String = titles.take(10).joinToString(", ") + if (titles.size > 10) ", …" else ""
+
 private val IMPORT_FORMATS = mapOf(
     "bitwarden-json" to "Bitwarden", "bitwarden-csv" to "Bitwarden", "proton-json" to "Proton Pass", "proton-csv" to "Proton Pass",
     "keepassxc-csv" to "KeePassXC", "keepass2-csv" to "KeePass", "chrome-csv" to "Chrome or Edge", "firefox-csv" to "Firefox",
@@ -1888,13 +1891,22 @@ private fun SettingsScreen(activity: MainActivity, close: () -> Unit) {
                     val name = IMPORT_FORMATS[plan.format] ?: plan.format
                     val left = if (plan.skipped > 0) ", ${plan.skipped} left out (trash, aliases or empty entries)" else ""
                     Text("$name: ${plan.items.length()} items$left.")
+                    if (plan.tooLarge.isNotEmpty()) {
+                        Text("${plan.tooLarge.size} too large to store (an item holds 64 KiB) and left out: ${someTitles(plan.tooLarge)}.")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = plan.items.length() > 0 && !importing, onClick = {
                             importing = true
                             scope.launch {
                                 try {
-                                    val n = Vault.importItems(plan)
-                                    status = "Imported $n items. Delete the export file now: it holds your passwords unencrypted."
+                                    val done = Vault.importItems(plan)
+                                    val refused = if (done.refused.isEmpty()) "" else {
+                                        " ${done.refused.size} could not be stored (${done.why}) and were left out: ${someTitles(done.refused)}."
+                                    }
+                                    // With items left out the file is still needed.
+                                    val next = if (done.refused.isEmpty() && plan.tooLarge.isEmpty()) "Delete the export file now"
+                                    else "Add the items that were left out by hand, then delete the export file"
+                                    status = "Imported ${done.added} items.$refused $next: it holds your passwords unencrypted."
                                 } catch (e: Exception) {
                                     error = "Import failed: ${friendly(e)}"
                                 } finally {

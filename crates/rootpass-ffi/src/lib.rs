@@ -800,8 +800,8 @@ pub fn export_build(account: String, created: i64, stores: String) -> R<Vec<u8>>
     Ok(rootpass::export::build(&account, created, &out))
 }
 
-/// Parse an export of another password manager ([EXP-4], [EXP-5]). Returns `{format, items, skipped}` as canonical
-/// JSON; add each item with [`Store::put_item`]. The plaintext is erased here; the returned string is the caller's to
+/// Parse an export of another password manager ([EXP-4], [EXP-5]). Returns `{format, items, skipped, too_large}` as
+/// canonical JSON (`too_large`: the titles of the entries over the item limit); add each item with [`Store::put_item`]. The plaintext is erased here; the returned string is the caller's to
 /// drop. → `too_large`, `bad_import`
 #[uniffi::export]
 pub fn import_parse(bytes: Vec<u8>, now: i64) -> R<String> {
@@ -814,6 +814,13 @@ pub fn import_parse(bytes: Vec<u8>, now: i64) -> R<String> {
             .with("format", i.format.name())
             .with("items", i.items)
             .with("skipped", i.skipped as i64)
+            .with(
+                "too_large",
+                i.too_large
+                    .into_iter()
+                    .map(Into::into)
+                    .collect::<Vec<rootcard::json::Value>>(),
+            )
             .into(),
     );
     String::from_utf8(p.canonical().to_vec()).map_err(|_| bad_field())

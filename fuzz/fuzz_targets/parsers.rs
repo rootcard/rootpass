@@ -37,6 +37,7 @@ fuzz_target!(|data: &[u8]| {
     if let Ok(i) = rootpass::import::parse(data, 1_800_000_000) {
         for it in &i.items {
             assert!(check_item(it).is_ok());
+            assert!(rootpass::item::fits(it));
         }
     }
 });

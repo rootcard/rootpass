@@ -3294,6 +3294,9 @@ const FORMATS = {
   'keepassxc-csv': 'KeePassXC', 'keepass2-csv': 'KeePass', 'chrome-csv': 'Chrome or Edge', 'firefox-csv': 'Firefox',
   '1password-1pux': '1Password', '1password-csv': '1Password', 'apple-csv': 'Apple Passwords',
 };
+/** Up to ten of the `titles` of items that an import leaves out. */
+const someTitles = (titles) => titles.slice(0, 10).join(', ') + (titles.length > 10 ? ', …' : '');
+
 const IMPORT_ERRORS = {
   bad_import: 'This is not an export Rootpass can read, or it is encrypted. Export again without a password.',
   too_large: 'The file is too large, or has more items than a store holds. For a 1Password .1pux file, unzip it and '
@@ -3388,7 +3391,9 @@ $('import-file').addEventListener('change', async (ev) => {
     pendingImport = parsed;
     $('import-go').textContent = 'Add them';
     const left = parsed.skipped ? `, ${parsed.skipped} left out (trash, aliases or empty entries)` : '';
-    $('import-summary').textContent = `${FORMATS[parsed.format] ?? parsed.format}: ${parsed.items.length} items${left}.`;
+    const large = parsed.too_large.length
+      ? ` ${parsed.too_large.length} too large to store (an item holds 64 KiB) and left out: ${someTitles(parsed.too_large)}.` : '';
+    $('import-summary').textContent = `${FORMATS[parsed.format] ?? parsed.format}: ${parsed.items.length} items${left}.${large}`;
     $('import-go').hidden = parsed.items.length === 0;
     $('import-ask').hidden = false;
   } catch (e) {
@@ -3415,20 +3420,25 @@ $('import-go').addEventListener('click', async () => {
     return;
   }
   let added = 0;
+  const refused = []; // titles; one item that cannot be stored does not stop the others ([EXP-5])
+  let why = '';
   try {
     await changeStore(async (e, sid) => {
       const changed = new Map();
-      try {
-        for (const item of parsed.items) {
-          const rec = e.store.putItem(new Uint8Array(), canonicalString(item), random);
-          const id = JSON.parse(rec).id;
-          changed.set(id, rec);
-          e.records.set(id, rec);
-          e.items.set(id, JSON.parse(e.store.read(rec)));
-          added++;
+      for (const item of parsed.items) {
+        let rec;
+        try {
+          rec = e.store.putItem(new Uint8Array(), canonicalString(item), random);
+        } catch (err) {
+          refused.push(item.fields.title ?? 'Untitled');
+          why ||= err.message;
+          continue;
         }
-      } catch (err) {
-        status(`Import stopped after ${added} items: ${err.message}`);
+        const id = JSON.parse(rec).id;
+        changed.set(id, rec);
+        e.records.set(id, rec);
+        e.items.set(id, JSON.parse(e.store.read(rec)));
+        added++;
       }
       await commit(e, sid, changed);
     });
@@ -3438,10 +3448,11 @@ $('import-go').addEventListener('click', async () => {
   }
   render();
   clearImport();
-  if (added === parsed.items.length) {
-    status(parsed.restore ? `Restored ${added} items from the export.`
-      : `Imported ${added} items. Delete the export file now: it holds your passwords unencrypted.`);
-  }
+  const left = refused.length ? ` ${refused.length} could not be stored (${why}) and were left out: ${someTitles(refused)}.` : '';
+  // With items left out the file is still needed, so the user is not told to delete it yet.
+  const missing = refused.length + (parsed.too_large?.length ?? 0) > 0;
+  status(parsed.restore ? `Restored ${added} items from the export.${left}`
+    : `Imported ${added} items.${left} ${missing ? 'Add the items that were left out by hand, then delete the export file' : 'Delete the export file now'}: it holds your passwords unencrypted.`);
   scheduleSync();
 });
 
