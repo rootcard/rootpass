@@ -1,5 +1,5 @@
-//! The rootpassd binary over TCP: connections that send nothing do not hold up others (AR-P11), and the switches for the
-//! kinds of identity ([SRV-20]).
+//! The rootpassd binary over TCP: connections that send nothing do not hold up others (AR-P11), the switches for the
+//! kinds of identity ([SRV-20]), and a data directory that cannot be written to ([SRV-19]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -42,7 +42,12 @@ fn start() -> (Daemon, String) {
 /// The port comes from rootpassd's own log: one picked here and released again could be taken by another test before
 /// rootpassd binds it (#156).
 fn start_with(env: &[(&str, &str)]) -> (Daemon, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rootpassd"))
+    started(&mut command(env))
+}
+
+fn command(env: &[(&str, &str)]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rootpassd"));
+    command
         .env("ROOTPASSD_PORT", "0")
         .env_remove("ROOTPASSD_LISTEN")
         .env_remove("ROOTPASSD_URL")
@@ -50,9 +55,12 @@ fn start_with(env: &[(&str, &str)]) -> (Daemon, String) {
         .env_remove(PASSWORD)
         .env_remove(ROOTCARD)
         .envs(env.iter().copied())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::piped());
+    command
+}
+
+fn started(command: &mut Command) -> (Daemon, String) {
+    let mut child = command.spawn().unwrap();
     let log = BufReader::new(child.stderr.take().unwrap());
     let mut daemon = Daemon { child, log };
     let mut text = String::new();
@@ -146,6 +154,74 @@ fn connections_beyond_the_limit_are_closed() {
     drop(idle);
     std::thread::sleep(Duration::from_millis(200));
     assert!(get(&addr).starts_with("HTTP/1.1 "));
+}
+
+/// An empty directory of its own for a test.
+#[cfg(unix)]
+fn empty_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("rootpassd-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    dir
+}
+
+/// [SRV-19]: a server that cannot make a change durable does not start, and says which directory and user it is about.
+#[cfg(unix)]
+#[test]
+fn a_directory_it_cannot_write_to_stops_the_start() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::process::CommandExt;
+    let dir = empty_dir("read-only");
+    let mut uid = std::fs::metadata(&dir).unwrap().uid();
+    let root = uid == 0;
+    if root {
+        uid = 65532; // root may write anywhere
+    }
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    for data in [format!("{}/", dir.display()), format!("{}/state.json", dir.display())] {
+        let mut command = command(&[("ROOTPASSD_DATA", &data)]);
+        if root {
+            command.uid(uid);
+        }
+        let out = command.output().unwrap();
+        let log = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{log}");
+        assert!(
+            log.contains(&format!("cannot write to the directory {}", dir.display())),
+            "{log}"
+        );
+        assert!(!log.contains("listening on"), "{log}");
+        #[cfg(target_os = "linux")]
+        assert!(log.contains(&format!("must belong to user id {uid},")), "{log}");
+    }
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+/// The check at start leaves nothing behind and touches no other file; a missing directory of a state file is refused.
+#[cfg(unix)]
+#[test]
+fn the_write_check_leaves_no_file() {
+    let dir = empty_dir("writable");
+    std::fs::write(dir.join("state.tmp"), "another server's").unwrap();
+    for data in [format!("{}/", dir.display()), format!("{}/state.json", dir.display())] {
+        let (_daemon, addr) = start_with(&[("ROOTPASSD_DATA", &data)]);
+        assert!(get(&addr).starts_with("HTTP/1.1 "));
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|f| f.unwrap().file_name())
+            .collect();
+        assert_eq!(files, ["state.tmp"]);
+        assert_eq!(std::fs::read(dir.join("state.tmp")).unwrap(), b"another server's");
+    }
+    let missing = format!("{}/missing/state.json", dir.display());
+    let out = command(&[("ROOTPASSD_DATA", &missing)]).output().unwrap();
+    let log = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{log}");
+    assert!(
+        log.contains("cannot write to the directory") && !log.contains("belong"),
+        "{log}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Whether a challenge is issued to a password identity and to a rootcard identity.
