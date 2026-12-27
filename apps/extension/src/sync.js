@@ -369,6 +369,24 @@ export async function keep(storeId, records, head, { base, dirty, epochs, kit, o
   await db.batch(ops);
 }
 
+/** What a client says when this device's storage refused a change ([CLI-8]). */
+export const UNSAVED = 'this device could not store the change (is its disk full?). Rootpass locked, and what was saved before is kept';
+
+/**
+ * A write to this device's storage that follows a change of an open store ([CLI-8], #205). Nothing of a write that
+ * fails is kept (SY5), but the open store has the change already, and the next save would write a head that lists
+ * what this one did not keep. So `lock()` is called, which lets the open store go: the next unlock opens what is
+ * saved. Throws [`UNSAVED`] then, with the failure as its cause.
+ */
+export async function saved(write, lock) {
+  try {
+    return await write();
+  } catch (e) {
+    lock();
+    throw new Error(UNSAVED, { cause: e });
+  }
+}
+
 /**
  * Keep a change made on this device in one transaction (SY5): the item records written (`id → record`) or removed
  * (`id → null`), the new head if there is one, and the changed-item marks for the next sync ([CLI-8]).

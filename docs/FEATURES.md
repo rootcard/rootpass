@@ -115,6 +115,7 @@ Legend: ✓ done · `#n` missing, tracked in that issue · n/a not relevant, wit
 | Turn sync off: keep the server for the other devices, or delete everything on the server after a confirmation | [CLI-13], [SRV-9] | ✓ | ✓ |
 | Move to another server, keeping the mode, with every store; the last device can delete everything on the old server unless it holds a store not added here | [CLI-14], [CLI-15] | ✓ | ✓ |
 | Sync now, and the last sync's state | [CLI-8] | ✓ | ✓ |
+| Locks, and says why, when the device's storage does not take a change; the next unlock opens what is saved | [CLI-8] | ✓ | ✓ |
 | Checkbox: keep an encrypted copy of the stores on the server (off: the devices sync directly) | [CLI-13], [SRV-16], §11.5 | ✓ | ✓ |
 | A switch back to a server copy is only offered until the user chooses it on the device | [SRV-16] | ✓ | ✓ |
 | Direct sync between devices while unlocked | §11.5 | ✓ | ✓ |

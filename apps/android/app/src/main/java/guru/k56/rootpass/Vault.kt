@@ -262,8 +262,15 @@ object Vault {
      */
     private fun catchUp(sid: String) {
         val o = open[sid] ?: return
-        sync.catchUp(sid, o.store, o.records) { open[it]?.store }?.let { o.records = it }
+        // It changes the open store as it goes.
+        kept { sync.catchUp(sid, o.store, o.records) { open[it]?.store } }?.let { o.records = it }
     }
+
+    /**
+     * A save that follows a change of an open store. If this phone's storage refuses it, the open store is ahead of
+     * what is saved, so Rootpass locks and the next unlock opens what is saved ([CLI-8], #205; [saved]).
+     */
+    private inline fun <T> kept(write: () -> T): T = saved({ lock("This phone could not store a change.") }, write)
 
     /** The devices that open store `sid` lists. */
     private fun listedIn(sid: String): Set<String> = JSONObject(opened(sid).store.body()).getJSONObject("devices").keyList().toSet()
@@ -437,6 +444,8 @@ object Vault {
         val meta = meta() ?: throw IllegalStateException("not_set_up")
         if (unlocked || store != null) lock()
         val strict = meta.optBoolean("strict")
+        // Strict mode never uses a kept half ([UNL-1]), whatever an earlier setup attempt left.
+        if (strict) setupHalf.drop()
         val pw = S1.isPassword(meta.optString("account"))
         // [RC-6], [UNL-3]: a new instance, a fork, an unconfirmed phone or the interval needs the password.
         // A slow home must not hold the unlock: after a few seconds it counts as offline (only the interval applies).
@@ -763,7 +772,7 @@ object Vault {
     private fun commitHead(changed: Map<String, String?> = emptyMap(), sid: String? = storeId) {
         val id = sid ?: throw IllegalStateException("Locked.")
         val head = opened(id).store.commit()
-        if (head != null || changed.isNotEmpty()) sync.saveChange(id, head, changed)
+        if (head != null || changed.isNotEmpty()) kept { sync.saveChange(id, head, changed) }
     }
 
     /**
@@ -1173,7 +1182,7 @@ object Vault {
         val kit = kitBox != null || kitFrom != null
         val done = if (kitFrom != null) listOf(Kv.Op("meta", "kitfrom:$sid", null)) else emptyList()
         // The new head with every re-encrypted record, and the pending kit mark, at once (SY5).
-        sync.keep(sid, rotated, head, kit = kit, ops = ops + done)
+        kept { sync.keep(sid, rotated, head, kit = kit, ops = ops + done) }
         o.records = rotated
     }
 
@@ -1404,7 +1413,8 @@ object Vault {
             if (!bringable(o.store)) continue
             if (copy && db.get("meta", "base:$sid") != o.store.head()) continue
             val recs = bringChange(o.store, o.records)
-            sync.keep(sid, recs, o.store.commit() ?: o.store.head(), kit = true) // the new head with every record, at once (SY5)
+            val head = o.store.commit() ?: o.store.head()
+            kept { sync.keep(sid, recs, head, kit = true) } // the new head with every record, at once (SY5)
             o.records = recs
             wrote = true
         }
@@ -1432,7 +1442,8 @@ object Vault {
             val out = JSONArray(o.store.changePassword(oldKeys, newKeys, c.kitBox ?: throw IllegalStateException("bad_field"), now(), canon(all)))
             val recs = mutableMapOf<String, String>()
             for (i in 0 until out.length()) recs[out.getJSONObject(i).getString("id")] = canon(out.getJSONObject(i))
-            sync.saveRecords(sid, recs, o.store.commit() ?: o.store.head()) // the new head with every re-encrypted record, at once (SY5)
+            val head = o.store.commit() ?: o.store.head()
+            kept { sync.saveRecords(sid, recs, head) } // the new head with every re-encrypted record, at once (SY5)
             o.records = recs
         }
         useKeys(newKeys)
@@ -1448,7 +1459,8 @@ object Vault {
             val seed = seedOf(s) ?: continue
             if (!Change.equal(seed, pin) || lists(s, newKeys)) continue // not there yet, or made meanwhile
             s.rekey(keysIn(s), newKeys)
-            sync.saveChange(sid, s.commit(), emptyMap())
+            val head = s.commit()
+            kept { sync.saveChange(sid, head, emptyMap()) }
         }
         useKeys(newKeys)
     }
@@ -2678,7 +2690,8 @@ object Vault {
                     // [CLI-15] 4: and carried into every other store. The others are marked with the head, so an
                     // approval that ends half-way is carried into the rest at the next unlock or sync ([catchUp]).
                     val rest = openIds().filter { it != sel }
-                    db.batch(listOfNotNull(s.commit()?.let { Kv.Op("heads", sel, it) }) + sync.carryOps(rest + unopened, id, sel))
+                    val ops = listOfNotNull(s.commit()?.let { Kv.Op("heads", sel, it) }) + sync.carryOps(rest + unopened, id, sel)
+                    kept { db.batch(ops) }
                     for (sid in rest) catchUp(sid)
                     val account = account()
                     if (account != null && S1.isPassword(account)) {

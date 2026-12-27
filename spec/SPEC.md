@@ -993,7 +993,8 @@ each other and the server only introduces them (`direct`). THREAT_MODEL.md T-P24
   nested ones too, is kept as a secret custom field (named `<name> (<path>)` when there are several); two fields of
   one item with the same name are named `<section>: <name>`; an archived item is kept with a custom field that says
   so; its password history is not kept. Passkeys are not imported from any format, and the client says so. The title
-  is trimmed and cut at 256 UTF-16 code units; an empty title becomes the host of the first address, or `Untitled`. Addresses that are `http` or `https` URLs without user info
+  is trimmed and cut at 256 UTF-16 code units; an empty title becomes the host of the first address, or `Untitled`. Addresses that are `http` or `https` URLs without user info, and without a backslash before the
+  path (a browser ends the host there),
   become `urls` with `match: "origin"` (scheme and host lowercased; a bare host name such as `example.com` gets
   `https://`); any other address is kept as a custom field. In a column that joins several addresses with
   commas without quoting them (Bitwarden and Proton Pass CSV) a comma separates two addresses only inside the first
@@ -1067,7 +1068,9 @@ each other and the server only introduces them (`direct`). THREAT_MODEL.md T-P24
   `modified` (the server's on a tie) and saves the other version as a new item, a **conflict copy** marked as such
   (docs/ITEMS.md [FLD-6]) and shown with a visible mark, so no edit is lost; an edit on one side wins over a delete on
   the other. An edit made while a sync runs waits for it, or the sync for the edit, so neither replaces the other's
-  result. Store-level changes made since the agreed head are re-applied the same way: a device approved on this
+  result. A change of an open store is saved on the device whole or not at all (the head, the records it changes and
+  the marks for the next sync); when the device's storage does not take it, the client locks and says so, so that the
+  next unlock opens what is saved and no later head lists an item whose record was not kept. Store-level changes made since the agreed head are re-applied the same way: a device approved on this
   device is carried over with its keys, label, approver and time; a folder added, renamed or removed here takes
   effect where the server's side left that folder as it was (the server's version wins when both changed it), and so
   does a new name of the store ([CLI-15]); a

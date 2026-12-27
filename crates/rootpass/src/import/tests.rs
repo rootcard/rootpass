@@ -402,6 +402,10 @@ fn urls_are_checked() {
         ("https://a.example,b.example/", None),
         ("a.example,b.example", None),
         ("https://a.example/x,y", Some("https://a.example/x,y")),
+        // A browser ends the host at a backslash, so the host is not what follows it.
+        ("https://a.example\\.evil.example/", None),
+        ("a.example\\.evil.example", None),
+        ("https://a.example/x\\y", Some("https://a.example/x\\y")),
     ] {
         assert_eq!(normalize_url(input).as_deref(), out, "{input}");
     }

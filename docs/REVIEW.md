@@ -127,3 +127,6 @@ Claude Fable 5.2:
   0.7.0, with the Firefox extension): nothing urgent; 7 findings, 2 of them low and the rest informational, as #172 to
   #175; the import parsers and the Android screens, read afterwards, gave 3 small ones more, fixed with
   the reading
+- [2026-12-27: review before 0.8.1 at `95c1458`](reviews/2026-12-27-review-0.8.1.md) (what changed since 0.8.0, and
+  the extension's changes in 0.8.0, the Android binding and the item editor): nothing urgent; 3 small findings, 2 low
+  and 1 informational, and a bug in how a failed save is handled (#205), all fixed with it
