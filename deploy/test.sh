@@ -60,4 +60,10 @@ docker compose cp backup/. rootpassd:/data
 docker compose start rootpassd
 expect 401 https://localhost:18443/v0/stores
 docker compose logs rootpassd | grep 'holds 1 of 100 identities'
+
+# A data folder that belongs to someone else stops the start, and the log says whose it must be.
+if docker run --rm --tmpfs /data:mode=755 "ghcr.io/rootcard/rootpassd:$ROOTPASSD_VERSION" 2> "$dir/refused"; then
+  echo "started without a writable data folder" >&2; exit 1
+fi
+grep 'cannot write to the directory /data/: .*must belong to user id 65532,' "$dir/refused"
 echo "the installation works"

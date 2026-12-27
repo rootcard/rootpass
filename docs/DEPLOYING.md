@@ -59,9 +59,10 @@ with Docker, and mount something that lasts at `/data`:
 `docker volume prune --all` also deletes a named volume when no container uses it, such as after `docker compose down`.
 
 **A folder of your own** instead of the volume, for example on a disk that is backed up. rootpassd runs as user 65532,
-and the folder must belong to that user: otherwise the server starts, but stops with `cannot write the state: Permission
-denied` when the first identity is made. Put the mount in a file of its own, `compose.override.yaml`, which Docker Compose
-reads by itself, so that a newer `compose.yaml` does not undo it:
+and the folder must belong to that user: otherwise the server does not start, and its log says `cannot write to the
+directory /data/: Permission denied` and which user id the folder must belong to (0.8.0 and earlier start, and stop when
+the first identity is made). Put the mount in a file of its own, `compose.override.yaml`, which Docker Compose reads by
+itself, so that a newer `compose.yaml` does not undo it:
 
 ```bash
 sudo install -d -o 65532 -g 65532 /srv/rootpassd

@@ -7,7 +7,8 @@
 //!   `ROOTPASSD_LISTEN` overrides the whole address
 //! - `ROOTPASSD_DATA`: where the state is kept; without it the state lives in memory only. A directory (an existing one,
 //!   or a path ending in `/`) holds one file per identity, `<account id>.json`, and a change rewrites only the identity it
-//!   touched ([SRV-19]); any other path is a single state file, rewritten on every change (for small and test servers)
+//!   touched ([SRV-19]); any other path is a single state file, rewritten on every change (for small and test servers).
+//!   rootpassd does not start when it cannot write there
 //! - `ROOTPASSD_PASSWORD_ACCOUNTS`, `ROOTPASSD_ROOTCARD_ACCOUNTS`: whether identities with a master password and rootcard
 //!   identities are served, `1` or `0` (both default `1`; at least one must stay on) ([SRV-20])
 //! - `ROOTPASSD_REALMS`: accepted rootcard realms, comma separated (default `global`)
@@ -100,6 +101,29 @@ impl Store {
         }
     }
 
+    /// Write and remove a file next to the state, as a change does, so that a directory that takes no files stops the
+    /// start and not the first change ([SRV-19]). The file has a name of its own: another rootpassd may be running here.
+    fn check_writable(&self) {
+        let dir = match self {
+            Store::Dir(dir) => dir.as_path(),
+            Store::File(path) => match path.parent() {
+                Some(p) if !p.as_os_str().is_empty() => p,
+                _ => Path::new("."),
+            },
+        };
+        let probe = dir.join(".rootpassd-write-check");
+        if let Err(e) = write_synced(&probe, b"rootpassd").and_then(|()| remove(&probe)) {
+            let _ = std::fs::remove_file(&probe);
+            let owner = match user_id() {
+                Some(uid) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    format!("; it must belong to user id {uid}, which rootpassd runs as")
+                }
+                _ => String::new(),
+            };
+            fail(&format!("cannot write to the directory {}: {e}{owner}", dir.display()));
+        }
+    }
+
     fn load(&self) -> State {
         let mut state = State::default();
         match self {
@@ -145,10 +169,7 @@ impl Store {
                     let path = dir.join(format!("{account}.json"));
                     match server.state.identity_value(&account) {
                         Some(v) => write_atomic(&path, &rootcard::json::canonical(&v))?,
-                        None => match std::fs::remove_file(&path) {
-                            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-                            _ => {}
-                        },
+                        None => remove(&path)?,
                     }
                 }
                 std::fs::File::open(dir)?.sync_all()
@@ -159,10 +180,34 @@ impl Store {
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
+    write_synced(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
+/// Remove a file; one that is already gone is no error.
+fn remove(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The user id this process runs as, where `/proc` tells: the standard library has no call for it.
+#[cfg(unix)]
+fn user_id() -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self").ok().map(|m| m.uid())
+}
+
+#[cfg(not(unix))]
+fn user_id() -> Option<u32> {
+    None
 }
 
 fn random(b: &mut [u8]) {
@@ -505,6 +550,9 @@ fn main() {
     });
     let trust_proxy = std::env::var("ROOTPASSD_TRUST_PROXY").is_ok_and(|v| v == "1");
     let data = std::env::var_os("ROOTPASSD_DATA").map(|p| Store::open(PathBuf::from(p)));
+    if let Some(store) = &data {
+        store.check_writable();
+    }
     let state = data.as_ref().map(Store::load).unwrap_or_default();
     let mut server = Server::new(config, state);
     let listener = TcpListener::bind(&listen).unwrap_or_else(|e| fail(&format!("cannot listen on {listen}: {e}")));
