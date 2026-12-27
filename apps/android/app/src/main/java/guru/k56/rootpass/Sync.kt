@@ -11,6 +11,25 @@ import guru.k56.rootpass.core.verifyHead
 
 class SyncError(code: String) : Exception(code)
 
+/** What the app says when this phone's storage refused a change ([CLI-8]). */
+const val UNSAVED = "This phone could not store the change (is its storage full?). Rootpass locked, and what was saved before is kept."
+
+/** A change of an open store that this phone's storage did not keep; `cause` is the failure. */
+class Unsaved(cause: Throwable) : Exception(UNSAVED, cause)
+
+/**
+ * A write to this phone's storage that follows a change of an open store ([CLI-8], #205). Nothing of a write that
+ * fails is kept (SY5), but the open store has the change already, and the next save would write a head that lists
+ * what this one did not keep. So `lock` is called, which lets the open store go: the next unlock opens what is saved.
+ * Throws [Unsaved] then.
+ */
+inline fun <T> saved(lock: () -> Unit, write: () -> T): T = try {
+    write()
+} catch (e: Exception) {
+    lock()
+    throw Unsaved(e)
+}
+
 /**
  * [CLI-15] 1: sync each store of `ids` in turn with `one`. A store the server refuses over its quota ([SRV-10] `quota`),
  * or that is too large to sync ([SRV-28], [LIM-1] `too_large`), does not stop the others; any other error does. Returns the

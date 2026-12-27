@@ -53,7 +53,7 @@ await init({ module_or_path: readFileSync(new URL('../src/wasm/rootpass_wasm_bg.
 const db = await import('../src/db.js');
 const {
   SyncError, syncStore, markDirty, acceptPut, keep, knownEpochs, rotateStore, hasPending, carryOps, catchUp, eachStore,
-  kitFromOps, align, pendingMarks, finishRevocations,
+  kitFromOps, align, pendingMarks, finishRevocations, saveChange, saved, UNSAVED,
 } = await import('../src/sync.js');
 const { canonicalString } = await import('../src/vendor/rootcard/src/index.js');
 
@@ -440,6 +440,32 @@ test('[CLI-8] a sync that ends half-way leaves a store that unlocks, before or a
     const after = [...expected, 'pw-other-0', 'pw-other-1', 'pw-other-2'].sort();
     assert.ok([JSON.stringify(expected), JSON.stringify(after)].includes(JSON.stringify(passwords(u))), `write ${n}`);
   }
+});
+
+test('[CLI-8] a save that this device\'s storage refuses locks, and what is saved still unlocks (#205)', async () => {
+  const { ctx, device } = await deviceWithLocalChange();
+  let locked = 0;
+  // What the vault page does for an edit: change the open store, commit, then save.
+  const edit = async (store, title) => {
+    const rec = store.putItem(new Uint8Array(), item(title, `pw-${title}`), random);
+    const head = store.commit(random);
+    await saved(() => saveChange(ctx.storeId, head, new Map([[JSON.parse(rec).id, rec]])), () => { locked++; });
+  };
+  failWrite(1);
+  await assert.rejects(edit(ctx.store, 'lost'), { message: UNSAVED });
+  failWrite(0);
+  assert.equal(locked, 1);
+  assert.deepEqual(passwords(await unlock(device)), expected); // nothing of the refused save was kept
+  // After the lock the store is opened from what is saved, and the next edit is kept whole.
+  const [head] = await db.all('heads');
+  const reopened = rp.Store.open(head, device);
+  await edit(reopened, 'next');
+  reopened.free();
+  assert.equal(locked, 1);
+  assert.deepEqual(passwords(await unlock(device)), [...expected, 'pw-next'].sort());
+  // Why it locks: the store that stayed open lists the item that was not kept, and so would the next head it saves.
+  await edit(ctx.store, 'after');
+  await assert.rejects(unlock(device));
 });
 
 /** `honest`, but it refuses every upload with `quota` while `full.is` is true, as a server without room ([SRV-10]). */

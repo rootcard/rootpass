@@ -129,4 +129,4 @@ Claude Fable 5.2:
   the reading
 - [2026-12-27: review before 0.8.1 at `95c1458`](reviews/2026-12-27-review-0.8.1.md) (what changed since 0.8.0, and
   the extension's changes in 0.8.0, the Android binding and the item editor): nothing urgent; 3 small findings, 2 low
-  and 1 informational, fixed with it, and a bug in how a failed save is handled, #205
+  and 1 informational, and a bug in how a failed save is handled (#205), all fixed with it

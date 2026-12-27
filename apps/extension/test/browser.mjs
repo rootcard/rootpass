@@ -545,6 +545,29 @@ try {
     const later = await a.evaluate(tabA, tap);
     check('a note stays through the click that made it and goes at the next one', note === 'Saved.' && atOnce === 'Saved.' && later === '', `${note}/${atOnce}/${later}`);
 
+    // [CLI-8], #205: a save that this device's storage refuses locks the vault, since the open store is then ahead of what
+    // is saved. The next unlock opens what is saved, and the save after it is whole.
+    await a.evaluate(tabA, `(() => { const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function () { IDBObjectStore.prototype.put = put; throw new DOMException('no room', 'QuotaExceededError'); };
+      document.getElementById('new').click(); const f = document.getElementById('editor'); f.elements.title.value = 'Not kept'; f.requestSubmit(); })()`);
+    const unsaved = await a.waitFor(tabA, "/^Save failed/.test(document.getElementById('status').textContent) && document.getElementById('status').textContent", 10000);
+    const lockedFor = await a.evaluate(tabA, "!document.getElementById('locked').hidden && document.getElementById('open').hidden && document.getElementById('last-lock').textContent");
+    check('a save that the device cannot store locks Rootpass and says why',
+      /could not store the change .* Rootpass locked/.test(unsaved ?? '') && /this device could not store a change$/.test(lockedFor || ''), `${unsaved} | ${lockedFor}`);
+    const titles = "!document.getElementById('open').hidden && [...document.querySelectorAll('#items li button.link')].map((b) => b.textContent).join()";
+    await a.evaluate(tabA, "document.getElementById('unlock').requestSubmit()");
+    const savedOnly = await a.waitFor(tabA, titles, 15000);
+    await a.evaluate(tabA, `(() => { document.getElementById('new').click(); const f = document.getElementById('editor'); f.elements.title.value = 'Kept after'; f.requestSubmit(); })()`);
+    await a.waitFor(tabA, "document.getElementById('status').textContent === 'Saved.' && 'y'", 10000);
+    await a.evaluate(tabA, "document.getElementById('lock').click(); document.getElementById('unlock').requestSubmit()");
+    const whole2 = await a.waitFor(tabA, `(${titles}) && !/could not be read/.test(document.getElementById('status').textContent) && (${titles})`, 15000);
+    check('after it, what was saved before is there, and the next save is whole', savedOnly === 'Example' && whole2 === 'Example,Kept after', `${savedOnly} | ${whole2}`);
+    // The steps below go on with one item.
+    await a.evaluate(tabA, `(() => { [...document.querySelectorAll('#items li button.link')].find((b) => b.textContent === 'Kept after').click();
+      document.getElementById('detail-edit').click(); document.getElementById('delete').click(); document.getElementById('delete').click(); })()`);
+    await a.waitFor(tabA, "document.getElementById('status').textContent === 'Deleted.' && 'y'", 10000);
+    await a.evaluate(tabA, "document.getElementById('status').textContent = ''");
+
     // [EXP-3], [PW-4]: the typed master password is checked against the open store.
     const plainDir = mkdtempSync(join(tmpdir(), 'rootpass-pw-plain-'));
     await a.downloadTo(plainDir);

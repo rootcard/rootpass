@@ -27,7 +27,7 @@ import { health, healthLabels, inHealthFilter } from './health.js';
 import { BREACH_NOTE, checkBreaches } from './breach.js';
 import {
   SyncError, acceptPut, align, carryOps, catchUp, eachStore, finishKit, finishRevocations, hasPending, keep, kitFromOps,
-  knownEpochs, openWith, pendingMarks, rotateStore, saveChange, server, storeReply, syncStore,
+  knownEpochs, openWith, pendingMarks, rotateStore, saveChange, saved, server, storeReply, syncStore,
 } from './sync.js';
 import { asServer, peers } from './peer.js';
 import * as db from './db.js';
@@ -656,10 +656,8 @@ async function rotateHere(sids, revokeIds, kitBox) {
       else if (kitBox) e.store.carryKit(entry(first).store, random);
       const head = e.store.commit(random);
       // The new head with every re-encrypted record, and the pending kit mark, at once (SY5).
-      await keep(sid, rotated, head, {
-        kit: Boolean(kitBox),
-        ops: kitBox ? (sid === first ? kitFromOps([...rest, ...unopened], first) : [['del', 'meta', `kitfrom:${sid}`]]) : [],
-      });
+      const ops = kitBox ? (sid === first ? kitFromOps([...rest, ...unopened], first) : [['del', 'meta', `kitfrom:${sid}`]]) : [];
+      await kept(() => keep(sid, rotated, head, { kit: Boolean(kitBox), ops }));
       took({ store: e.store, records: rotated }, sid);
     }
   });
@@ -777,7 +775,8 @@ async function bringStores() {
       const held = entry(sid);
       if (!held || !bringable(held.store)) return;
       const out = bringChange(held.store, held.records);
-      await keep(sid, out, held.store.commit(random), { kit: true }); // the new head with every record, at once (SY5)
+      const head = held.store.commit(random);
+      await kept(() => keep(sid, out, head, { kit: true })); // the new head with every record, at once (SY5)
       took({ store: held.store, records: out }, sid);
       wrote = true;
     });
@@ -871,7 +870,8 @@ async function passwordHead() {
       for (const r of JSON.parse(e.store.changePassword(oldKeys, newKeys, unb64(change.kit.box), now(), all, random))) {
         out.set(r.id, canonicalString(r));
       }
-      await keep(sid, out, e.store.commit(random)); // the new head with every re-encrypted record, at once (SY5)
+      const head = e.store.commit(random);
+      await kept(() => keep(sid, out, head)); // the new head with every re-encrypted record, at once (SY5)
       if (sid === storeId) records = out;
       else e.records = out;
     }
@@ -892,7 +892,8 @@ async function rekeyHead() {
       const s = entry(sid).store;
       if (!equal(seedOf(s), pin) || lists(s, newKeys)) continue; // not there yet, or made meanwhile
       s.rekey(keysIn(s), newKeys, random);
-      await saveChange(sid, s.commit(random), new Map());
+      const head = s.commit(random);
+      await kept(() => saveChange(sid, head, new Map()));
     }
     useKeys(newKeys);
   });
@@ -1746,7 +1747,16 @@ function closeEditor(back = true) {
  */
 async function commit(e, sid, changed = new Map()) {
   const head = e.store.commit(random);
-  if (head || changed.size > 0) await saveChange(sid, head, changed);
+  if (head || changed.size > 0) await kept(() => saveChange(sid, head, changed));
+}
+
+/**
+ * A save that follows a change of an open store. If this device's storage refuses it, the open store is ahead of what
+ * is saved, so Rootpass locks and the next unlock opens what is saved ([CLI-8], #205; sync.js `saved`).
+ */
+function kept(write) {
+  const gen = locks;
+  return saved(write, () => { if (locks === gen && store) lock('this device could not store a change'); });
 }
 
 let pw = false; // whether this is a password identity ([S1-2]); set at unlock
@@ -2389,7 +2399,7 @@ async function catchUpHere(sid) {
   const e = entry(sid);
   if (!e) return;
   const stores = { store: (x) => entry(x)?.store };
-  const recs = await catchUp({ ...e, storeId: sid }, stores, now());
+  const recs = await kept(() => catchUp({ ...e, storeId: sid }, stores, now())); // it changes the open store as it goes
   if (recs) took({ store: e.store, records: recs }, sid);
 }
 
@@ -3159,7 +3169,8 @@ $('enroll-approve').addEventListener('click', async () => {
       const rest = openIds().filter((sid) => sid !== sel);
       const head = e.store.commit(random);
       // A store that did not open here is marked too, and gets the device when it opens ([CLI-15] 1).
-      await db.batch([...(head ? [['put', 'heads', sel, head]] : []), ...await carryOps([...rest, ...unopened], id, sel)]);
+      const ops = [...(head ? [['put', 'heads', sel, head]] : []), ...await carryOps([...rest, ...unopened], id, sel)];
+      await kept(() => db.batch(ops));
       for (const sid of rest) await catchUpHere(sid);
     });
     renderStores();
