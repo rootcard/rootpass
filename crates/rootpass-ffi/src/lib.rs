@@ -673,6 +673,7 @@ pub fn account_parse(text: String) -> R<String> {
 /// The master password rules ([PW-3]). → `weak_password`
 #[uniffi::export]
 pub fn password_check(password: String) -> R<()> {
+    let password = Zeroizing::new(password);
     rootpass::seed::check_password(&password).map_err(err)
 }
 
@@ -701,7 +702,10 @@ pub fn seed_to_value(r: Vec<u8>) -> R<String> {
 /// `R` from the private data value ([RC-1]). → `bad_seed`
 #[uniffi::export]
 pub fn seed_from_value(value: String) -> R<Vec<u8>> {
-    let v = json(&value).map_err(|_| err(rootpass::Error::BadSeed))?;
+    let value = Zeroizing::new(value);
+    let v = json(&value)
+        .map(rootpass::plain::Plain::new)
+        .map_err(|_| err(rootpass::Error::BadSeed))?;
     Ok(rootpass::seed::from_value(&v).map_err(err)?.to_vec())
 }
 
