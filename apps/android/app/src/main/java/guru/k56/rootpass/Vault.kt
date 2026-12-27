@@ -73,6 +73,9 @@ object Vault {
     private val main = Handler(Looper.getMainLooper())
     private val idle = Runnable { lock("Locked after inactivity.") }
 
+    /** The device half that setup hands to the first unlock ([UNL-1]). */
+    internal val setupHalf = SetupHalf(IDLE_MS, SystemClock::elapsedRealtime, { r, ms -> main.postDelayed(r, ms) }, main::removeCallbacks)
+
     /**
      * Counts locks (review A8). Sync runs under [mutex] but [lock] does not wait for it, so a sync that started before a
      * lock takes nothing it opened after it: [adopt] and [publish] check that no lock came between.
@@ -211,6 +214,7 @@ object Vault {
         lastTouch = SystemClock.elapsedRealtime()
         main.removeCallbacks(idle)
         if (unlocked) main.postDelayed(idle, IDLE_MS)
+        setupHalf.touch()
     }
 
     /**
@@ -218,6 +222,7 @@ object Vault {
      * Handler, so every screen and fill request checks the clock first ([CLI-3]).
      */
     fun lockIfIdle() {
+        setupHalf.expire()
         if (unlocked && idleExpired(lastTouch, SystemClock.elapsedRealtime(), IDLE_MS)) lock("Locked after inactivity.")
     }
 
@@ -290,6 +295,7 @@ object Vault {
     fun lock(message: String = "Locked.") {
         epoch.incrementAndGet()
         main.removeCallbacks(idle)
+        setupHalf.drop()
         stopDirect()
         closeAll()
         dismissed.clear()
@@ -416,12 +422,18 @@ object Vault {
     /**
      * Everyday unlock ([UNL-1]): `D` after the system prompt, `R` from the cache (or, in strict mode, from the rootcard
      * vault with `password`, [UNL-2]), the pin check ([RC-4]), the device keys, then the store.
+     *
+     * `fromSetup` is the unlock that the last step of setup starts: it uses the `D` that setup handed on, if it is still
+     * there, and any other unlock erases it. `confirmRestore` is asked, on the main thread, before `R` is written back to
+     * a rootcard instance that has none ([RC-5]).
      */
-    /**
-     * Unlock. `confirmRestore` is asked, on the main thread, before `R` is written back to a rootcard instance that has
-     * none ([RC-5]).
-     */
-    suspend fun unlock(activity: Activity, password: String?, confirmRestore: suspend () -> Boolean = { false }) {
+    suspend fun unlock(
+        activity: Activity,
+        password: String?,
+        fromSetup: Boolean = false,
+        confirmRestore: suspend () -> Boolean = { false },
+    ) {
+        if (!fromSetup) setupHalf.drop()
         val meta = meta() ?: throw IllegalStateException("not_set_up")
         if (unlocked || store != null) lock()
         val strict = meta.optBoolean("strict")
@@ -443,7 +455,9 @@ object Vault {
             }
         }
         if (reason != null && password.isNullOrEmpty()) throw PasswordNeeded(reason, pw)
-        val d = DeviceHalf.open(activity, meta.getString("d"), activity.getString(R.string.prompt_unlock))
+        // Taken only here: a lock while the checks above ran has erased it, and then the prompt comes.
+        val d = setupHalf.take()
+            ?: DeviceHalf.open(activity, meta.getString("d"), activity.getString(R.string.prompt_unlock))
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 var r: ByteArray? = null

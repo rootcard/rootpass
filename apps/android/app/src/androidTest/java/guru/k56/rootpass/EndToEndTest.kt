@@ -177,7 +177,12 @@ class EndToEndTest {
         waitFor("Rootpass is set up.", 60_000, substring = true)
         button("Open Rootpass").performClick()
 
-        // Unlock with the Keystore prompt ([UNL-1]).
+        // The first unlock uses the device half that setup just made: no second prompt ([UNL-1], #187).
+        waitFor("No items yet", 60_000, substring = true)
+        // It was for that unlock only: after a lock the Keystore prompt comes.
+        fromMenu("Lock")
+        waitFor("Rootpass is locked")
+        button("Unlock").performClick()
         pin()
         waitFor("No items yet", 60_000, substring = true)
 

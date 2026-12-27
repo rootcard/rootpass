@@ -109,8 +109,7 @@ class StoreScreenshotsTest {
         waitFor("RP1-")
         button("I wrote it down").press()
         waitFor("Rootpass is set up.")
-        button("Open Rootpass").press()
-        pin()
+        button("Open Rootpass").press() // no second prompt ([UNL-1])
         waitFor("No items yet")
 
         val items = inst.context.assets.open("items.json").use { it.readBytes() }
