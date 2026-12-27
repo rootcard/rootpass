@@ -5,7 +5,9 @@
 //! come in, item values come out. The input is untrusted and fuzzed (`fuzz/fuzz_targets/parsers.rs`).
 
 use crate::error::{Error, Result};
+use crate::totp;
 use rootcard::json::{Map, Value, parse_response_json};
+use zeroize::Zeroizing;
 
 /// The largest import file ([LIM-1]).
 pub const IMPORT_LIMIT: usize = 64 * 1024 * 1024;
@@ -85,6 +87,8 @@ pub struct Imported {
     pub items: Vec<Value>,
     /// Entries left out ([EXP-5]): trashed, aliases, or with nothing to keep.
     pub skipped: usize,
+    /// The titles of the entries left out because they are over the item limit ([LIM-1], [EXP-5]).
+    pub too_large: Vec<String>,
 }
 
 fn bad() -> Error {
@@ -109,6 +113,7 @@ pub fn parse(bytes: &[u8], now: i64) -> Result<Imported> {
     let mut out = Out {
         items: Vec::new(),
         skipped: 0,
+        too_large: Vec::new(),
         custom_text: 0,
         now: now.max(0),
     };
@@ -163,13 +168,16 @@ pub fn parse(bytes: &[u8], now: i64) -> Result<Imported> {
         format,
         items: out.items,
         skipped: out.skipped,
+        too_large: out.too_large,
     })
 }
 
 struct Out {
     items: Vec<Value>,
     skipped: usize,
-    /// Bytes of text in the custom fields of `items`.
+    /// Titles of the items over the item limit.
+    too_large: Vec<String>,
+    /// Bytes of text in the custom fields of the items, those over the item limit too.
     custom_text: usize,
     now: i64,
 }
@@ -195,14 +203,23 @@ impl Out {
         match d.finish() {
             Some(v) => {
                 self.custom_text = self.custom_text.saturating_add(text);
-                self.items.push(v);
+                if crate::item::fits(&v) {
+                    self.items.push(v);
+                } else {
+                    let v = crate::plain::Plain::new(v);
+                    let title = v
+                        .as_object()
+                        .and_then(|m| obj(m, "fields"))
+                        .map_or("", |f| s(f, "title"));
+                    self.too_large.push(title.into());
+                }
             }
             None => self.skipped += 1,
         }
     }
 
     fn limit(&self) -> Result<()> {
-        if self.items.len() > ITEM_LIMIT || self.custom_text > CUSTOM_TEXT_MAX {
+        if self.items.len() + self.too_large.len() > ITEM_LIMIT || self.custom_text > CUSTOM_TEXT_MAX {
             return Err(Error::Rootcard(rootcard::Error::TooLarge));
         }
         Ok(())
@@ -322,13 +339,23 @@ impl Draft {
         }
     }
 
+    /// A TOTP ([TOT-1]): a valid `otpauth://` URI is kept as it is, and a bare base32 secret becomes one, labelled with
+    /// the title (set before this) unless that makes it too long. Anything else is a secret custom field.
     fn totp(&mut self, s: &str) {
         let s = s.trim();
-        if s.len() > 10 && s.get(..10).is_some_and(|p| p.eq_ignore_ascii_case("otpauth://")) {
-            self.set("totp", s);
-        } else {
-            self.custom("TOTP", s, true);
+        let Ok(mut t) = totp::parse(s) else {
+            return self.custom("TOTP", s, true);
+        };
+        if s.contains("://") {
+            return self.set("totp", s);
         }
+        t.label = cut(&self.title, TITLE_MAX).trim().into();
+        let mut uri = Zeroizing::new(t.to_uri());
+        if uri.len() > totp::URI_MAX {
+            t.label.clear();
+            uri = Zeroizing::new(t.to_uri());
+        }
+        self.set("totp", &uri);
     }
 
     fn times(&mut self, created: Option<i64>, modified: Option<i64>) {
@@ -411,6 +438,65 @@ fn joined_name(a: &str, sep: &str, b: &str, end: &str) -> String {
     format!("{a}{sep}{b}{end}")
 }
 
+/// The text after `<scheme>://`, if `s` starts with one.
+fn after_scheme(s: &str) -> Option<&str> {
+    let n = s
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || b"+-.".contains(b))
+        .count();
+    if n == 0 {
+        return None;
+    }
+    s[n..].strip_prefix("://")
+}
+
+/// The addresses of a column that joins them with commas without quoting (Bitwarden and Proton Pass CSV, [EXP-5]).
+///
+/// A URL may hold a comma itself, and what follows one may name another site, which must not get this login's password
+/// (T-P19). So a comma separates only where it cannot be part of the address before it (in a host, unless a user name
+/// may be meant), or where a new `<scheme>://` follows it and the address before it has no query or fragment, which
+/// is where one URL carries another. Otherwise it stays in the address, which keeps the site of its own host.
+fn addresses(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0; // of the current address
+    let mut in_host = true;
+    let mut in_query = false;
+    let mut host_end = 0; // the end of the host part last looked at
+    let mut last_at = None; // the last `@` in it
+    let mut pos = 0; // of the current piece
+    for piece in s.split(',') {
+        let end = pos + piece.len();
+        let mut body = pos;
+        if pos == start {
+            in_host = true;
+            in_query = false;
+            if let Some(rest) = after_scheme(piece.trim_start()) {
+                body = end - rest.len();
+            }
+        }
+        if in_host && body >= host_end {
+            host_end = s[body..].find(['/', '\\', '?', '#']).map_or(s.len(), |n| body + n);
+            last_at = s[body..host_end].rfind('@').map(|n| body + n);
+        }
+        in_host &= end <= host_end;
+        in_query |= s[body..end].contains(['?', '#']);
+        let separates = if in_host {
+            last_at.is_none_or(|at| at < end)
+        } else {
+            !in_query && s.get(end + 1..).is_some_and(|n| after_scheme(n.trim_start()).is_some())
+        };
+        pos = end + 1;
+        if separates {
+            out.push(&s[start..end]);
+            start = pos;
+        }
+    }
+    if start < s.len() {
+        out.push(&s[start..]);
+    }
+    out
+}
+
 fn normalize_url(s: &str) -> Option<String> {
     if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
@@ -426,7 +512,8 @@ fn normalize_url(s: &str) -> Option<String> {
         return None;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() || host.contains('@') {
+    // No host has a comma: such text is a list that could not be told apart, or not an address.
+    if host.is_empty() || host.contains(['@', ',']) {
         return None;
     }
     let tail = &rest[host.len()..];
@@ -717,7 +804,7 @@ fn bitwarden_csv(r: &Row, out: &mut Out) {
     if kind == "login" {
         d.set("username", unguard(r.get("login_username")));
         d.set("password", r.get("login_password"));
-        for u in unguard(r.get("login_uri")).split(',') {
+        for u in addresses(unguard(r.get("login_uri"))) {
             d.url(u);
         }
         d.totp(r.get("login_totp"));
@@ -746,7 +833,7 @@ fn proton_csv(r: &Row, out: &mut Out) {
     proton_login_names(&mut d, r.get("username"), r.get("email"));
     if kind == "login" {
         d.set("password", r.get("password"));
-        for u in r.get("url").split(',') {
+        for u in addresses(r.get("url")) {
             d.url(u);
         }
         d.totp(r.get("totp"));

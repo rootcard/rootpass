@@ -995,18 +995,24 @@ each other and the server only introduces them (`direct`). THREAT_MODEL.md T-P24
   so; its password history is not kept. Passkeys are not imported from any format, and the client says so. The title
   is trimmed and cut at 256 UTF-16 code units; an empty title becomes the host of the first address, or `Untitled`. Addresses that are `http` or `https` URLs without user info
   become `urls` with `match: "origin"` (scheme and host lowercased; a bare host name such as `example.com` gets
-  `https://`); any other address is kept as a custom field. A TOTP value that is an `otpauth://` URI becomes `totp`;
-  any other is kept as a secret custom field. A value that does not fit its field's form ([FLD-2]: card number, expiry,
+  `https://`); any other address is kept as a custom field. In a column that joins several addresses with
+  commas without quoting them (Bitwarden and Proton Pass CSV) a comma separates two addresses only inside the first
+  one's host part (and not before an `@` in it), or before a new `<scheme>://` when the address before it has no `?` or
+  `#`; any other comma is part of the address, so that text inside one URL never names another site. A TOTP value that
+  is a valid `otpauth://totp` URI ([TOT-1]) becomes `totp` unchanged; a bare base32 secret becomes `totp` as its
+  normalized URI, with the item's title as the label (none if the URI would then be over its limit); any other is kept
+  as a secret custom field. A value that does not fit its field's form ([FLD-2]: card number, expiry,
   CVC, PIN, birth date) is kept as a custom field, secret if the field is. Fields the type has no place for, the
   source's folder or vault name (`Folder`) and the source's custom fields become custom fields ([FLD-3]), secret where
   the source marks them hidden. A custom field's name, and the folder or vault name, is cut at 256 UTF-16 code units; of
   a name made of two parts the first is cut at 128 and the second at what is left, before they are joined. An item with
   more than 64 custom fields keeps the first 63, and the others become the 64th, `More fields`, with one
-  `<name>: <value>` per line, secret if any of them is; once that text alone is over the item limit ([LIM-1]) the item
-  cannot be stored, and no more is added to it. Favorites are not kept ([FLD-8]). `created` and `modified` come from the source when it has
+  `<name>: <value>` per line, secret if any of them is; once that text alone is over the item limit ([LIM-1]) no
+  more is added to it. An entry over the item limit is left out and the others are kept; the client names the entries
+  left out for this reason (the first ten when there are more) and says why, before it adds anything. Favorites are not kept ([FLD-8]). `created` and `modified` come from the source when it has
   them and they are not in the future, else the import time, with `created ≤ modified`. Trashed entries, Proton Pass
   aliases, other types and entries with nothing to keep are left out and counted. Import never changes existing items
-  and never deduplicates; the client shows the counts before it adds anything and reminds the user to delete the
+  and never deduplicates; an item that the store refuses is left out, named and does not stop the others; the client shows the counts before it adds anything and reminds the user to delete the
   plaintext file.
 
 ---

@@ -70,6 +70,16 @@ fn top<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     v.as_object().unwrap().get(k)
 }
 
+fn empty_out() -> Out {
+    Out {
+        items: Vec::new(),
+        skipped: 0,
+        too_large: Vec::new(),
+        custom_text: 0,
+        now: NOW,
+    }
+}
+
 #[test]
 fn chrome_csv() {
     let i = run("name,url,username,password,note\r\n\
@@ -137,13 +147,8 @@ fn keepassxc_csv() {
     assert_eq!(top(a, "modified"), Some(&Value::Int(1_706_781_600)));
     let b = &i.items[1];
     assert!(urls(b).is_empty());
-    assert_eq!(
-        custom(b),
-        [
-            ("Address".into(), "ftp://files.example".into(), false),
-            ("TOTP".into(), "JBSWY3DP".into(), true)
-        ]
-    );
+    assert_eq!(custom(b), [("Address".into(), "ftp://files.example".into(), false)]);
+    assert_eq!(f(b, "totp"), "otpauth://totp/Bank?secret=JBSWY3DP");
     // Modified unparseable: taken from created.
     assert_eq!(top(b, "modified"), Some(&Value::Int(1_672_527_600)));
 }
@@ -284,7 +289,7 @@ fn bitwarden_json() {
 const PROTON: &str = r#"{"version":"1.21.0","userId":"u","encrypted":false,"vaults":{"v1":{"name":"Personal","items":[
  {"itemId":"i1","state":1,"pinned":true,"createTime":1600000000,"modifyTime":1700000000,"data":{"type":"login",
   "metadata":{"name":"Mail","note":"n"},"content":{"itemEmail":"me@example.com","itemUsername":"me","password":"pw",
-  "urls":["https://mail.example.com/"],"totpUri":"otpauth://totp/m?secret=X"},"extraFields":[
+  "urls":["https://mail.example.com/"],"totpUri":"otpauth://totp/m?secret=JBSWY3DP"},"extraFields":[
   {"fieldName":"Recovery","type":"hidden","data":{"content":"code"}}]}},
  {"itemId":"i2","state":1,"data":{"type":"creditCard","metadata":{"name":"Card","note":""},"content":{
   "cardholderName":"Me","number":"5555555555554444","verificationCode":"999","expirationDate":"2030-07","pin":"0000"}}},
@@ -304,7 +309,7 @@ fn proton_json() {
     assert_eq!(i.skipped, 2);
     let mail = &i.items[0];
     assert_eq!(f(mail, "username"), "me");
-    assert_eq!(f(mail, "totp"), "otpauth://totp/m?secret=X");
+    assert_eq!(f(mail, "totp"), "otpauth://totp/m?secret=JBSWY3DP");
     assert_eq!(top(mail, "favorite"), None);
     assert_eq!(
         custom(mail),
@@ -394,6 +399,9 @@ fn urls_are_checked() {
         ("https://", None),
         ("https://a b.example", None),
         ("localhost", None),
+        ("https://a.example,b.example/", None),
+        ("a.example,b.example", None),
+        ("https://a.example/x,y", Some("https://a.example/x,y")),
     ] {
         assert_eq!(normalize_url(input).as_deref(), out, "{input}");
     }
@@ -403,19 +411,13 @@ fn urls_are_checked() {
 fn totp_with_multibyte_prefix() {
     let i = run("name,url,username,password,note\nx,,u,p,\n");
     assert_eq!(i.items.len(), 1);
-    let mut d = Out {
-        items: Vec::new(),
-        skipped: 0,
-        custom_text: 0,
-        now: NOW,
-    }
-    .draft("login");
+    let mut d = empty_out().draft("login");
     d.totp("otpauth:/éé-secret");
-    d.totp("OTPAUTH://totp/x?secret=A");
+    d.totp("OTPAUTH://totp/x?secret=JBSWY3DP");
     assert_eq!(d.custom.len(), 1);
     assert_eq!(
         d.fields.get("totp").and_then(Value::as_str),
-        Some("OTPAUTH://totp/x?secret=A")
+        Some("OTPAUTH://totp/x?secret=JBSWY3DP")
     );
 }
 
@@ -873,7 +875,7 @@ fn onepassword_many_fields() {
     );
     let started = std::time::Instant::now();
     let r = parse(json.as_bytes(), NOW);
-    assert_eq!(r.map(|i| i.items.len()).ok(), Some(1));
+    assert_eq!(r.map(|i| i.too_large).ok(), Some(vec!["Many".to_string()]));
     assert!(
         started.elapsed() < std::time::Duration::from_secs(20),
         "{:?}",
@@ -993,8 +995,14 @@ fn many_small_values_stay_bounded() {
     let values = vec!["0"; 100_000].join(",");
     let section = format!(r#"{{"fields":[{{"title":"{long}","value":{{"{long}":[{values}]}}}}]}}"#);
     let i = run(&pux("", &section, 1));
-    assert_eq!(custom(&i.items[0]).len(), 64);
-    assert!((crate::item::ITEM_LIMIT + 1..200_000).contains(&output(&i)));
+    assert!(i.items.is_empty());
+    assert_eq!((i.skipped, i.too_large.len()), (0, 1));
+    let mut d = empty_out().draft("note");
+    for _ in 0..100_000 {
+        d.custom(&long, "0", false);
+    }
+    assert_eq!(d.custom.len(), 63);
+    assert!((crate::item::ITEM_LIMIT + 1..200_000).contains(&d.custom_text()));
 }
 
 #[test]
@@ -1007,4 +1015,157 @@ fn custom_text_of_an_import_is_limited() {
     let json = pux("", &section, 5000);
     assert!(json.len() < IMPORT_LIMIT / 10);
     assert_eq!(code(&json), "too_large");
+}
+
+const BITWARDEN_HEAD: &str =
+    "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n";
+
+/// #197, T-P19: a comma inside an address never makes an autofill address of another site.
+#[test]
+fn a_comma_inside_an_address_does_not_split_it() {
+    let bitwarden = |u: &str| run(&format!("{BITWARDEN_HEAD},,login,T,,,0,\"{u}\",me,pw,\n"));
+    let proton = |u: &str| {
+        run(&format!(
+            "type,name,url,email,username,password,note,totp,createTime,modifyTime,vault\nlogin,T,\"{u}\",,me,pw,,,1,1,P\n"
+        ))
+    };
+    for one in [
+        "https://accounts.example.com/login?continue=a,evil.com/x",
+        "https://accounts.example.com/login?continue=a,https://evil.com/x",
+        "https://accounts.example.com/login?continue=a,b,https://evil.com/x",
+        "https://accounts.example.com/#a,https://evil.com/x",
+        "https://accounts.example.com/a,evil.com",
+        "https://accounts.example.com/a,evil.com,b/c",
+    ] {
+        for i in [bitwarden(one), proton(one)] {
+            assert_eq!(urls(&i.items[0]), [one], "{one}");
+        }
+    }
+}
+
+#[test]
+fn address_lists_are_split() {
+    for (list, want) in [
+        ("", &[""][..]),
+        ("https://a.example", &["https://a.example"]),
+        (
+            "https://a.example,https://b.example",
+            &["https://a.example", "https://b.example"],
+        ),
+        (
+            "https://a.example/x,http://b.example/y?q=1",
+            &["https://a.example/x", "http://b.example/y?q=1"],
+        ),
+        (
+            "https://a.example/x,y,https://b.example",
+            &["https://a.example/x,y", "https://b.example"],
+        ),
+        (
+            "a.example,b.example, c.example/x",
+            &["a.example", "b.example", " c.example/x"],
+        ),
+        (
+            "https://a.example:8443,b.example",
+            &["https://a.example:8443", "b.example"],
+        ),
+        (
+            "https://a.example/,androidapp://x,b.example",
+            &["https://a.example/", "androidapp://x", "b.example"],
+        ),
+        (",https://a.example/,", &["", "https://a.example/,"]),
+        // The host is what follows the `@`, so what is before it names no site.
+        (
+            "https://evil.example,x@a.example/",
+            &["https://evil.example,x@a.example/"],
+        ),
+        (
+            "https://evil.example,x,y@a.example/",
+            &["https://evil.example,x,y@a.example/"],
+        ),
+        ("https://a.example?q=1,b.example", &["https://a.example?q=1,b.example"]),
+        (
+            "https://å.example,https://ö.example",
+            &["https://å.example", "https://ö.example"],
+        ),
+    ] {
+        assert_eq!(addresses(list), want, "{list}");
+    }
+}
+
+/// #196: an entry over the item limit is left out by title, and the others are kept.
+#[test]
+fn entries_over_the_item_limit_are_named() {
+    let note = |n: usize| "x".repeat(n);
+    let with = |n: usize| {
+        run(&format!(
+            "name,url,username,password,note\na,,u,p,\nBig,,u,p,{}\nb,,u,p,\n",
+            note(n)
+        ))
+    };
+    let i = with(crate::item::ITEM_LIMIT);
+    assert_eq!(i.items.iter().map(|v| f(v, "title")).collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!((i.skipped, i.too_large), (0, vec!["Big".to_string()]));
+    // The limit is the one the store applies: the last size that fits is kept, one byte more is not.
+    let small = with(1000);
+    let most = 1000 + crate::item::ITEM_LIMIT - 4 - canonical(&small.items[1]).len();
+    let i = with(most);
+    assert_eq!((i.items.len(), i.too_large.len()), (3, 0));
+    assert!(crate::pad::pad(&canonical(&i.items[1]), crate::item::ITEM_LIMIT).is_ok());
+    let i = with(most + 1);
+    assert_eq!((i.items.len(), i.too_large.len()), (2, 1));
+}
+
+/// #195, [EXP-5], [TOT-1]: a bare secret becomes a one-time code in every format that can carry one.
+#[test]
+fn bare_totp_secrets_become_codes() {
+    let files = |t: &str| {
+        [
+            format!("{BITWARDEN_HEAD},,login,Shop: é,,,0,,me,pw,{t}\n"),
+            format!(
+                "type,name,url,email,username,password,note,totp,createTime,modifyTime,vault\nlogin,Shop: é,,,me,pw,,{t},1,1,\n"
+            ),
+            format!("Group,Title,Username,Password,URL,Notes,TOTP\nRoot,Shop: é,me,pw,,,{t}\n"),
+            format!("Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\nShop: é,,me,pw,{t},,,,\n"),
+            format!("Title,URL,Username,Password,Notes,OTPAuth\nShop: é,,me,pw,,{t}\n"),
+            format!(r#"{{"items":[{{"type":1,"name":"Shop: é","login":{{"password":"pw","totp":"{t}"}}}}]}}"#),
+            format!(
+                r#"{{"vaults":{{"v":{{"items":[{{"data":{{"type":"login","metadata":{{"name":"Shop: é"}},"content":{{"password":"pw","totpUri":"{t}"}}}}}}]}}}}}}"#
+            ),
+            format!(
+                r#"{{"accounts":[{{"vaults":[{{"items":[{{"categoryUuid":"001","overview":{{"title":"Shop: é"}},"details":{{"sections":[{{"fields":[{{"id":"t","value":{{"totp":"{t}"}}}}]}}]}}}}]}}]}}]}}"#
+            ),
+        ]
+    };
+    for file in files("jbsw y3dp-ehpk3pxp") {
+        let i = run(&file);
+        let uri = f(&i.items[0], "totp");
+        assert_eq!(uri, "otpauth://totp/Shop%3A%20%C3%A9?secret=JBSWY3DPEHPK3PXP", "{file}");
+        assert_eq!(totp::parse(uri).unwrap().label, "Shop: é");
+        assert!(custom(&i.items[0]).is_empty(), "{file}");
+    }
+    for bad in [
+        "steam://JBSWY3DP",
+        "not base32 1",
+        "otpauth://hotp/x?secret=JBSWY3DP&counter=1",
+    ] {
+        for file in files(bad) {
+            let i = run(&file);
+            assert_eq!(f(&i.items[0], "totp"), "", "{file}");
+            assert_eq!(custom(&i.items[0]), [("TOTP".into(), bad.into(), true)], "{file}");
+        }
+    }
+    // A valid URI stays as it is, with parameters of its source.
+    let uri = "otpauth://totp/x?secret=JBSWY3DP&encoder=steam";
+    for file in files(uri) {
+        assert_eq!(f(&run(&file).items[0], "totp"), uri);
+    }
+}
+
+#[test]
+fn a_title_too_long_for_the_uri_is_left_out_of_it() {
+    let i = run(&format!(
+        "Title,URL,Username,Password,Notes,OTPAuth\n{},,me,pw,,JBSWY3DP\n",
+        "漢".repeat(256)
+    ));
+    assert_eq!(f(&i.items[0], "totp"), "otpauth://totp/?secret=JBSWY3DP");
 }
