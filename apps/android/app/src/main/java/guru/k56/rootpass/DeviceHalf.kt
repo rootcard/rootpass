@@ -28,7 +28,7 @@ class AuthCancelled(msg: String) : Exception(msg)
  * The device half `D` ([DEV-4]): 32 random bytes, stored encrypted under an Android Keystore AES-256-GCM key that is
  * not exportable, needs user authentication for every use (biometrics or the screen lock), and is invalidated when new
  * biometrics are enrolled. StrongBox is used where the device has it. `D` exists in memory only between the system
- * prompt and the derivation of the device keys.
+ * prompt and the derivation of the device keys, and after setup until the first unlock takes it ([SetupHalf]).
  */
 object DeviceHalf {
     private const val ALIAS = "rootpass-device-half"

@@ -98,14 +98,23 @@ class KitStep(
 /**
  * Setting up this device, like the extension's setup.js: sign in to rootcard, read or write `R` ([RC-2], [RC-3]), make
  * the device half under the Keystore ([DEV-4]) and the device keys ([DEV-5]), then start a new rootpass, join one
- * through the mailbox ([ENR-1]–[ENR-3]) or recover with the kit ([UNL-4]).
+ * through the mailbox ([ENR-1]–[ENR-3]) or recover with the kit ([UNL-4]). `half` gets the device half for the first
+ * unlock ([UNL-1]).
  */
-class Setup(private val db: Kv) {
+class Setup(private val db: Kv, private val half: SetupHalf? = null) {
     /**
      * Run the setup up to the point where the user is needed again. Returns a [KitStep] for a new rootpass, or a
      * message when done. `showCode` shows the enrollment code while a join waits for approval.
      */
-    suspend fun run(activity: Activity, f: SetupForm, progress: (String) -> Unit, showCode: (String?) -> Unit): Any {
+    suspend fun run(activity: Activity, f: SetupForm, progress: (String) -> Unit, showCode: (String?) -> Unit): Any =
+        try {
+            attempt(activity, f, progress, showCode)
+        } catch (e: Throwable) {
+            half?.drop() // a setup that ended early opens nothing
+            throw e
+        }
+
+    private suspend fun attempt(activity: Activity, f: SetupForm, progress: (String) -> Unit, showCode: (String?) -> Unit): Any {
         startOver()
         if (f.master) return runPassword(activity, f, progress, showCode)
         var session: RootcardSession? = null
@@ -375,6 +384,7 @@ class Setup(private val db: Kv) {
             if (!S1.isPassword(account)) meta.put("pin", b64(seedPin(r)))
             if (!strict) meta.put("cache", b64(seedCacheSeal(d, account, id, r)))
             db.put("meta", "device", meta.toString())
+            if (!strict) half?.hold(d.copyOf()) // [UNL-1]: never in strict mode
             return device
         } finally {
             d.wipe()

@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity() {
         autoUnlock = true
     }
 
+    override fun onDestroy() {
+        // Setup's last step is gone with its screen, and with it the unlock that could use the device half ([UNL-1]).
+        Vault.setupHalf.drop()
+        super.onDestroy()
+    }
+
     override fun onUserInteraction() {
         super.onUserInteraction()
         Vault.touch()
@@ -115,10 +121,16 @@ private fun Root(activity: MainActivity) {
     @Suppress("UNUSED_VARIABLE")
     val version = Vault.setUpVersion
     var setUp by remember(version) { mutableStateOf(Vault.isSetUp()) }
+    var fromSetup by remember(version) { mutableStateOf(false) }
     Column(Modifier.safeDrawingPadding().imePadding()) {
         when {
-            !setUp -> SetupScreen(activity) { setUp = true }
-            !Vault.unlocked -> UnlockScreen(activity)
+            !setUp -> SetupScreen(activity) {
+                // Open Rootpass starts the unlock itself, with the device half that setup just made ([UNL-1]).
+                autoUnlock = true
+                fromSetup = true
+                setUp = true
+            }
+            !Vault.unlocked -> UnlockScreen(activity, fromSetup)
             else -> OpenScreen(activity)
         }
     }
@@ -359,7 +371,7 @@ private fun SetupScreen(activity: MainActivity, done: () -> Unit) {
                         val form = SetupForm(hostUrl(base), handle, password, label, mode, strict, at, kit, file, master, confirm, accountId)
                         scope.launch {
                             try {
-                                when (val r = Setup(Vault.db).run(activity, form, { status = it }, { code = it })) {
+                                when (val r = Setup(Vault.db, Vault.setupHalf).run(activity, form, { status = it }, { code = it })) {
                                     is KitStep -> kitStep = r
                                     is String -> finished = r
                                 }
@@ -464,8 +476,9 @@ private fun KitConfirm(
 
 // -- Unlock -------------------------------------------------------------------------------------------------------
 
+/** `fromSetup`: opened by the last step of setup, whose device half the first unlock may use ([UNL-1]). */
 @Composable
-fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
+fun UnlockScreen(activity: android.app.Activity, fromSetup: Boolean = false, onUnlocked: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val strictMode = remember { Vault.meta()?.optBoolean("strict") == true }
     val master = remember { Vault.isPassword() }
@@ -487,7 +500,7 @@ fun UnlockScreen(activity: android.app.Activity, onUnlocked: () -> Unit = {}) {
         info = ""
         scope.launch {
             try {
-                Vault.unlock(activity, password.ifEmpty { null }) {
+                Vault.unlock(activity, password.ifEmpty { null }, fromSetup) {
                     // [RC-5]: ask before writing R back to the rootcard identity.
                     val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
                     restoreAsk = answer

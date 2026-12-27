@@ -134,6 +134,7 @@ no separate upload key is registered, the bundle is accepted as signed.
 | `Setup.kt` | New rootpass with the kit shown and confirmed ([KIT-2]), join through the mailbox, recovery with the kit |
 | `RootcardClient.kt` | The rootcard sign-in: HTTP here, verification and signatures in the core |
 | `DeviceHalf.kt` | `D` under the Keystore key, opened by the system prompt with a `CryptoObject` |
+| `SetupHalf.kt` | `D` from setup to the first unlock, so that the prompt does not come twice ([UNL-1]) |
 | `Sync.kt` | rootpassd client and the sync of [CLI-8], a port of the extension's `sync.js` |
 | `Items.kt`, `Totp.kt` | Item fields (docs/ITEMS.md), origin matching ([ITM-4]), generator, TOTP codes |
 | `peer/` | Direct sync ([PER-1]–[PER-4]): WebRTC in a hidden WebView running `assets/rtc.html` (it only moves frames), the link protocol and signals in Kotlin |
